@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AZ20 · V44 3D</title>
+  <style>
+    :root {
+      --bg: #02060f; --surface: #091526; --surface-2: #11243f;
+      --text: #f8fafc; --muted: #9fb3c8; --neon: #38bdf8;
+      --pitch: #10b981; --gold: #facc15; --danger: #ef4444;
+      --line: rgba(148, 163, 184, 0.22);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
+    .app { max-width: 1280px; margin: 0 auto; padding: 6px; display: grid; gap: 6px; }
+    .bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; font-size: 12px; font-weight: 800; }
+    .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    button, select { border: 0; border-radius: 9px; padding: 6px 9px; font-size: 11px; font-weight: 800; cursor: pointer; }
+    select { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
+    .btn-green { background: #10b981; color: #042217; }
+    .btn-blue { background: #0ea5e9; color: #041522; }
+    .btn-gold { background: #facc15; color: #111827; }
+    .btn-red { background: #ef4444; color: #fff; }
+    .btn-gray { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); }
+
+    .stage { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid rgba(56,189,248,0.45); background: #020713; width: 100%; }
+    #threeMount { width: 100%; aspect-ratio: 16 / 9.4; min-height: 330px; display: block; }
+
+    .stage.rotated {
+      position: fixed;
+      top: 50%; left: 50%;
+      width: 100dvh; height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
+      border-radius: 0; border: 0; z-index: 9999;
+    }
+    .stage.rotated #threeMount { width: 100%; height: 100%; aspect-ratio: auto; }
+
+    .rot-controls {
+      display: none;
+      position: fixed; top: 8px; right: 158px; z-index: 10002;
+      gap: 4px; flex-wrap: nowrap; pointer-events: auto;
+    }
+    .stage.rotated .rot-controls { display: flex; }
+    .rot-controls button { padding: 4px 7px; font-size: 10px; background: rgba(9,21,38,0.9); color: var(--text); border: 1px solid rgba(125,211,252,0.35); }
+
+    .hud-top { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 6px; pointer-events: none; flex-wrap: wrap; z-index: 2; }
+    .stage.rotated .hud-top { position: fixed; top: 8px; left: 12px; right: 12px; z-index: 10001; }
+    .pill { background: rgba(2,6,15,0.84); border: 1px solid rgba(125,211,252,0.36); border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; gap: 6px; backdrop-filter: blur(6px); }
+    .score { background: var(--pitch); color: #042217; padding: 1px 7px; border-radius: 999px; }
+    .yc { display: inline-block; width: 9px; height: 13px; border-radius: 2px; background: var(--gold); vertical-align: -2px; }
+    .rc { display: inline-block; width: 9px; height: 13px; border-radius: 2px; background: var(--danger); vertical-align: -2px; }
+
+    .bars-hud { position: absolute; top: 44px; left: 10px; z-index: 2; display: grid; gap: 4px; width: 152px; pointer-events: none; }
+    .stage.rotated .bars-hud { position: fixed; top: 44px; left: 12px; z-index: 10001; }
+    .meter { background: rgba(2,6,15,0.82); border: 1px solid rgba(125,211,252,0.35); border-radius: 999px; padding: 2px 6px; display: flex; align-items: center; gap: 5px; font-size: 9px; font-weight: 900; }
+    .meter-track { flex: 1; height: 6px; border-radius: 999px; background: rgba(148,163,184,0.25); overflow: hidden; }
+    .meter-fill { height: 100%; width: 100%; border-radius: 999px; transition: width 0.05s linear; }
+    .stamina-fill { background: linear-gradient(90deg, #10b981, #38bdf8); }
+    .power-fill { width: 0%; background: linear-gradient(90deg, #facc15, #ef4444); }
+
+    .radar { position: absolute; top: 44px; right: 10px; width: 132px; height: 56px; border-radius: 9px; border: 1px solid rgba(125,211,252,0.48); background: rgba(2,6,15,0.8); pointer-events: none; z-index: 2; }
+    .stage.rotated .radar { position: fixed; top: 44px; right: 12px; z-index: 10001; }
+
+    .pad-overlay { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; pointer-events: none; }
+    .stage.rotated .pad-overlay { position: fixed; left: 14px; right: 14px; bottom: 14px; z-index: 10001; }
+    .pad-overlay.hidden { display: none; }
+    .joy-box { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+    .joystick { position: relative; width: 94px; height: 94px; border-radius: 50%; background: radial-gradient(circle, rgba(17,36,63,0.78), rgba(2,6,15,0.9)); border: 2px solid rgba(56,189,248,0.75); touch-action: none; user-select: none; }
+    .joy-knob { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: linear-gradient(135deg, #38bdf8, #0284c7); border: 2px solid #e0f2fe; pointer-events: none; }
+    .pad-actions { display: grid; grid-template-columns: repeat(3, 72px); gap: 6px; pointer-events: auto; }
+    .pad-actions button { padding: 9px 5px; font-size: 10px; opacity: 0.96; box-shadow: 0 4px 14px rgba(0,0,0,0.5); user-select: none; touch-action: none; }
+
+    .banner { position: absolute; inset: 0; z-index: 4; display: none; align-items: center; justify-content: center; background: rgba(2,6,15,0.34); pointer-events: none; }
+    .stage.rotated .banner { position: fixed; z-index: 10003; }
+    .banner-box { background: linear-gradient(135deg, rgba(16,185,129,0.96), rgba(14,165,233,0.96)); color: #02060f; padding: 12px 26px; border-radius: 16px; text-align: center; font-weight: 950; box-shadow: 0 12px 32px rgba(0,0,0,0.55); }
+    .banner-box.alert { background: linear-gradient(135deg, rgba(250,204,21,0.96), rgba(239,68,68,0.95)); color: #090d16; }
+    .banner-box small { display: block; font-size: 12px; font-weight: 800; margin-top: 3px; }
+
+    .stats-modal { position: absolute; inset: 0; z-index: 6; display: none; align-items: center; justify-content: center; background: rgba(2,6,15,0.84); padding: 14px; backdrop-filter: blur(6px); }
+    .stage.rotated .stats-modal { position: fixed; z-index: 10005; }
+    .stats-card { width: min(440px, 100%); background: var(--surface); border: 1px solid rgba(56,189,248,0.45); border-radius: 14px; padding: 14px; display: grid; gap: 8px; }
+    .stats-row { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; padding: 5px 8px; border-radius: 8px; background: var(--surface-2); }
+
+    .lobby { position: absolute; inset: 0; z-index: 7; background: radial-gradient(circle at 50% 15%, rgba(56,189,248,0.22), rgba(2,6,15,0.96) 70%); display: none; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; backdrop-filter: blur(6px); }
+    .stage.rotated .lobby { position: fixed; z-index: 10004; }
+    .lobby-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .brand { font-size: 18px; font-weight: 950; letter-spacing: 0.6px; color: #e0f2fe; }
+    .brand span { color: var(--neon); }
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .tabs button.active { background: var(--neon); color: #041522; }
+    .tab-panel { display: none; gap: 8px; flex-direction: column; }
+    .tab-panel.active { display: flex; }
+    .match-card { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; background: rgba(9,21,38,0.9); border: 1px solid rgba(125,211,252,0.3); border-radius: 12px; padding: 10px; }
+    .team-box { display: grid; gap: 5px; text-align: center; }
+    .kit-dot { width: 24px; height: 24px; border-radius: 7px; margin: 0 auto; border: 2px solid rgba(255,255,255,0.65); }
+    .vs { font-size: 12px; font-weight: 950; color: var(--gold); padding: 4px 8px; border-radius: 8px; background: rgba(250,204,21,0.12); }
+    .list-box { display: grid; gap: 5px; max-height: 170px; overflow-y: auto; }
+    .list-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: rgba(9,21,38,0.92); border: 1px solid var(--line); border-radius: 9px; padding: 6px 9px; font-size: 11px; font-weight: 800; }
+    .budget-tag { color: var(--gold); font-size: 11px; font-weight: 900; }
+
+    .feed { max-height: 82px; overflow-y: auto; display: grid; gap: 4px; }
+    .feed-item { padding: 5px 8px; border-radius: 7px; background: var(--surface); border-left: 3px solid var(--pitch); font-size: 12px; }
+  </style>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+  <script type="module">
+    import { GLTFLoader } from "https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
+    window.AZ20_GLTFLoader = GLTFLoader;
+    window.dispatchEvent(new Event("az20:loader-ready"));
+  </script>
+</head>
+<body>
+  <div class="app">
+    <div class="bar">
+      <span>AZ20 · V44 3D</span>
+      <div class="row">
+        <button class="btn-gray" id="lobbyBtn">☰ Menyu</button>
+        <button class="btn-green" id="startBtn">▶ Matç</button>
+        <button class="btn-red" id="penBtn">⚽ Penalti</button>
+        <select id="tacticSel" title="Taktika">
+          <option value="qc">Quick Counter</option>
+          <option value="bal">Balanced</option>
+          <option value="press">High Press</option>
+        </select>
+        <button class="btn-blue" id="camBtn">Kam: TV+</button>
+        <button class="btn-gray" id="statsBtn">📊 Stat</button>
+        <button class="btn-gold" id="fsBtn">⛶ Yan Ekran</button>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <div id="threeMount"></div>
+
+      <div class="rot-controls">
+        <button onclick="toggleLobby()">☰ Menyu</button>
+        <button onclick="startMatch()">▶ Matç</button>
+        <button onclick="triggerPen()">⚽ Pen</button>
+        <button id="rotCamBtn" onclick="cycleCam()">Kam: TV+</button>
+        <button onclick="exitRotated()">✕</button>
+      </div>
+
+      <div class="banner" id="banner">
+        <div class="banner-box" id="bannerBox">
+          <div id="bannerTitle" style="font-size:24px">QOL!</div>
+          <small id="bannerSub">AZ20</small>
+        </div>
+      </div>
+
+      <div class="stats-modal" id="statsModal">
+        <div class="stats-card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:14px">📊 Matç Statistikası</strong>
+            <button class="btn-gray" onclick="toggleStats(false)">✕</button>
+          </div>
+          <div class="stats-row"><span>Topa sahiblik</span><span id="statPoss">50% - 50%</span></div>
+          <div class="stats-row"><span>Zərbələr</span><span id="statShots">0 - 0</span></div>
+          <div class="stats-row"><span>Qapıçı seyvləri</span><span id="statSaves">0 - 0</span></div>
+          <div class="stats-row"><span>Sarı / Qırmızı kart</span><span id="statCards">0/0 - 0/0</span></div>
+        </div>
+      </div>
+
+      <div class="lobby" id="lobby">
+        <div class="lobby-top">
+          <div class="brand">AZ20 <span>V44</span></div>
+          <div class="row">
+            <span class="budget-tag" id="budgetTxt">Büdcə: €120M</span>
+            <button class="btn-gray" id="ttsBtn">🔊 Səs: AÇIQ</button>
+            <button class="btn-gray" onclick="setLobbyOpen(false)">✕</button>
+          </div>
+        </div>
+        <select id="leagueSel">
+          <option value="az">Azərbaycan Premyer Liqası</option>
+          <option value="eu">Avropa Elit Liqa</option>
+          <option value="tr">Türkiyə Super Liqa</option>
+          <option value="eng">Premier League</option>
+          <option value="esp">La Liga</option>
+          <option value="ita">Serie A</option>
+        </select>
+        <div class="tabs">
+          <button class="btn-gray active" data-tab="match">Matç</button>
+          <button class="btn-gray" data-tab="fixtures">Eşləşmə</button>
+          <button class="btn-gray" data-tab="market">Transfer</button>
+          <button class="btn-gray" data-tab="squad">Heyət</button>
+        </div>
+        <div class="tab-panel active" id="panel-match">
+          <div class="match-card">
+            <div class="team-box">
+              <div class="kit-dot" id="homeDot"></div>
+              <select id="homeSel"></select>
+              <small id="homeOvr" style="color:var(--muted)">OVR 79</small>
+            </div>
+            <div class="vs">VS</div>
+            <div class="team-box">
+              <div class="kit-dot" id="awayDot"></div>
+              <select id="awaySel"></select>
+              <small id="awayOvr" style="color:var(--muted)">OVR 85</small>
+            </div>
+          </div>
+          <div class="row" style="justify-content:center">
+            <button class="btn-green" id="playFromLobby">▶ Oyuna Başla</button>
+            <button class="btn-gold" id="swapTeams">⇄ Komandaları Dəyiş</button>
+            <button class="btn-blue" id="autoPairBtn">⚡ Avto Eşləşmə</button>
+          </div>
+        </div>
+        <div class="tab-panel" id="panel-fixtures">
+          <div class="row">
+            <button class="btn-blue" id="genFixturesBtn">↻ Cədvəl Yarat</button>
+            <button class="btn-green" id="nextFixtureBtn">▶ Növbəti Cütü Yüklə</button>
+          </div>
+          <div class="list-box" id="fixturesList"></div>
+        </div>
+        <div class="tab-panel" id="panel-market">
+          <div class="list-box" id="marketList"></div>
+        </div>
+        <div class="tab-panel" id="panel-squad">
+          <div class="list-box" id="squadList"></div>
+        </div>
+      </div>
+
+      <div class="hud-top">
+        <div class="pill">
+          <span id="hShort">SABAH</span>
+          <span class="score" id="scoreTxt">0 - 0</span>
+          <span id="aShort">QARABAĞ</span>
+          <span id="minTxt">00'</span>
+        </div>
+        <div class="pill">
+          <span class="yc"></span><span id="ycTxt">0</span>
+          <span class="rc"></span><span id="rcTxt">0</span>
+          <span id="possTxt">Kontrol: #5</span>
+        </div>
+      </div>
+
+      <div class="bars-hud">
+        <div class="meter">
+          <span>⚡</span>
+          <div class="meter-track"><div class="meter-fill stamina-fill" id="staminaFill"></div></div>
+        </div>
+        <div class="meter">
+          <span>🎯</span>
+          <div class="meter-track"><div class="meter-fill power-fill" id="powerFill"></div></div>
+        </div>
+      </div>
+
+      <canvas class="radar" id="radar" width="132" height="56"></canvas>
+
+      <div class="pad-overlay" id="padOverlay">
+        <div class="joy-box">
+          <div class="joystick" id="joystick">
+            <div class="joy-knob" id="joyKnob"></div>
+          </div>
+          <button class="btn-gray" onclick="switchCtrl()" style="padding:8px">⇄</button>
+        </div>
+        <div class="pad-actions">
+          <button class="btn-blue" onclick="passBall()">PAS</button>
+          <button class="btn-gold" id="shootBtn">ZƏRBƏ</button>
+          <button class="btn-green" id="sprintBtn">SPRINT</button>
+          <button class="btn-gray" onclick="throughBall()">ARA PAS</button>
+          <button class="btn-green" onclick="pressSteal()">PRESİNQ</button>
+          <button class="btn-gray" onclick="toggleStats(true)">STAT</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="feed" id="feed"></div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'az20_v44_prefs_v1';
+    const PLAYER_MODEL_URLS = [
+      'https://cdn.jsdelivr.net/gh/elesgerhebibov8-code/az20-assets@main/low_poly_soccer_player%20(1).glb',
+      'https://github.com/elesgerhebibov8-code/az20-assets/raw/refs/heads/main/low_poly_soccer_player%20(1).glb'
+    ];
+    let sharedGlbTemplate = null;
+    let sharedGlbAnimations = [];
+    const glbAthletes = [];
+    const dustPuffs = [];
+
+    window.addEventListener('error', e => {
+      const f = document.getElementById('feed');
+      if (f) { const d = document.createElement('div'); d.className = 'feed-item'; d.textContent = '⚠️ ' + e.message; f.prepend(d); }
+    });
+
+    const LEAGUES = {
+      az: { clubs: [
+        { name: 'Sabah FK', short: 'SABAH', kit: 0x2563eb, gk: 0x38bdf8, ovr: 79, squad: ['İmanov', 'Seydiyev', 'Əliyev', 'Camalov', 'Mickels'] },
+        { name: 'Qarabağ FK', short: 'QARABAĞ', kit: 0x0f172a, gk: 0xfacc15, ovr: 85, squad: ['Buntić', 'Medina', 'Janković', 'Zoubir', 'Junqueira'] },
+        { name: 'Neftçi PFK', short: 'NEFTÇİ', kit: 0xe2e8f0, gk: 0x22c55e, ovr: 78, squad: ['Cəfərov', 'Matias', 'Mahmudov', 'Ozobić', 'Sambou'] }
+      ]},
+      eu: { clubs: [
+        { name: 'Real Madrid', short: 'RMA', kit: 0xf8fafc, gk: 0x10b981, ovr: 90, squad: ['Courtois', 'Rüdiger', 'Valverde', 'Bellingham', 'Vinícius'] },
+        { name: 'Man City', short: 'MCI', kit: 0x38bdf8, gk: 0xfacc15, ovr: 90, squad: ['Ederson', 'Dias', 'Rodri', 'Foden', 'Haaland'] }
+      ]},
+      tr: { clubs: [
+        { name: 'Fenerbahçe', short: 'FB', kit: 0xfacc15, gk: 0x1e3a8a, ovr: 84, squad: ['Livaković', 'Djiku', 'Fred', 'Szymanski', 'En-Nesyri'] },
+        { name: 'Galatasaray', short: 'GS', kit: 0xb91c1c, gk: 0xf59e0b, ovr: 85, squad: ['Muslera', 'Davinson', 'Torreira', 'Yunus', 'Osimhen'] }
+      ]},
+      eng: { clubs: [
+        { name: 'Arsenal', short: 'ARS', kit: 0xef4444, gk: 0xfacc15, ovr: 87, squad: ['Raya', 'Saliba', 'Rice', 'Ødegaard', 'Saka'] },
+        { name: 'Liverpool', short: 'LIV', kit: 0xb91c1c, gk: 0x10b981, ovr: 88, squad: ['Alisson', 'Van Dijk', 'Mac Allister', 'Szoboszlai', 'Salah'] }
+      ]},
+      esp: { clubs: [
+        { name: 'Barcelona', short: 'BAR', kit: 0x7c2d12, gk: 0x38bdf8, ovr: 88, squad: ['Ter Stegen', 'Cubarsí', 'Pedri', 'Yamal', 'Lewandowski'] },
+        { name: 'Atlético Madrid', short: 'ATM', kit: 0xe11d48, gk: 0xfacc15, ovr: 85, squad: ['Oblak', 'Le Normand', 'De Paul', 'Griezmann', 'Julián'] }
+      ]},
+      ita: { clubs: [
+        { name: 'Inter Milan', short: 'INT', kit: 0x1e40af, gk: 0xfacc15, ovr: 87, squad: ['Sommer', 'Bastoni', 'Barella', 'Çalhanoğlu', 'Lautaro'] },
+        { name: 'AC Milan', short: 'MIL', kit: 0x991b1b, gk: 0x22c55e, ovr: 84, squad: ['Maignan', 'Tomori', 'Reijnders', 'Pulišić', 'Leão'] }
+      ]}
+    };
+
+    const TRANSFER_MARKET = [
+      { id: 'p1', name: 'Arda Güler', pos: 'MID', ovr: 86, price: 38 },
+      { id: 'p2', name: 'Victor Osimhen', pos: 'FWD', ovr: 89, price: 54 },
+      { id: 'p3', name: 'William Saliba', pos: 'DEF', ovr: 88, price: 46 },
+      { id: 'p4', name: 'Gianluigi Donnarumma', pos: 'GK', ovr: 87, price: 35 }
+    ];
+
+    let ttsEnabled = true, budget = 120, fixtures = [], fixtureIdx = 0;
+    function playWhistle(freq = 2400, dur = 0.22) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'triangle'; osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.11, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + dur);
+      } catch (_) {}
+    }
+    function speak(text) {
+      if (!ttsEnabled || !('speechSynthesis' in window)) return;
+      try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'az-AZ'; u.rate = 1.05; window.speechSynthesis.speak(u); } catch (_) {}
+    }
+
+    const stage = document.getElementById('stage');
+    const mount = document.getElementById('threeMount');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x041226);
+    scene.fog = new THREE.FogExp2(0x041226, 0.00072);
+
+    const camera = new THREE.PerspectiveCamera(42, mount.clientWidth / Math.max(1, mount.clientHeight), 0.1, 950);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(mount.clientWidth, mount.clientHeight);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.28;
+    mount.appendChild(renderer.domElement);
+
+    function resizeRenderer() {
+      const isRot = stage.classList.contains('rotated');
+      const w = isRot ? window.innerHeight : (mount.clientWidth || window.innerWidth);
+      const h = isRot ? window.innerWidth : (mount.clientHeight || Math.max(320, window.innerHeight * 0.65));
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', resizeRenderer);
+    function setRotated(v) {
+      stage.classList.toggle('rotated', v);
+      document.body.style.overflow = v ? 'hidden' : '';
+      setTimeout(resizeRenderer, 60);
+    }
+    window.exitRotated = () => setRotated(false);
+    document.getElementById('fsBtn').addEventListener('click', () => setRotated(!stage.classList.contains('rotated')));
+
+    scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x083324, 1.65));
+    const sun = new THREE.DirectionalLight(0xfffbeb, 2.8);
+    sun.position.set(44, 82, 34); sun.castShadow = true; scene.add(sun);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
+    rimLight.position.set(-50, 35, -40); scene.add(rimLight);
+    const goalGlow = new THREE.PointLight(0x38bdf8, 0, 72);
+    goalGlow.position.set(0, 16, 0); scene.add(goalGlow);
+
+    const pitchW = 156, pitchD = 96, GOAL_X = pitchW / 2 - 6;
+    const GOAL_HALF_Z = 7.0, GOAL_H = 5.6, GOAL_DEPTH = 5.4;
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(pitchW + 52, 0.35, pitchD + 52), new THREE.MeshStandardMaterial({ color: 0x0c3d2d, roughness: 0.78 }));
+    apron.position.y = -0.35; scene.add(apron);
+
+    const pitchTexCanvas = document.createElement('canvas');
+    pitchTexCanvas.width = 1024; pitchTexCanvas.height = 512;
+    const pt = pitchTexCanvas.getContext('2d');
+    for (let i = 0; i < 20; i++) {
+      pt.fillStyle = i % 2 === 0 ? '#1eb679' : '#148e5e';
+      pt.fillRect(i * (1024 / 20), 0, 1024 / 20, 512);
+    }
+    pt.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let y = 0; y < 512; y += 8) pt.fillRect(0, y, 1024, 2);
+
+    const pitch = new THREE.Mesh(new THREE.BoxGeometry(pitchW, 0.5, pitchD), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(pitchTexCanvas), roughness: 0.55 }));
+    pitch.position.y = -0.2; pitch.receiveShadow = true; scene.add(pitch);
+
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+    function addLine(pts) { scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat)); }
+    const halfD = pitchD / 2 - 5;
+    addLine([new THREE.Vector3(-GOAL_X, 0.08, -halfD), new THREE.Vector3(GOAL_X, 0.08, -halfD), new THREE.Vector3(GOAL_X, 0.08, halfD), new THREE.Vector3(-GOAL_X, 0.08, halfD), new THREE.Vector3(-GOAL_X, 0.08, -halfD)]);
+    addLine([new THREE.Vector3(0, 0.08, -halfD), new THREE.Vector3(0, 0.08, halfD)]);
+    addLine([new THREE.Vector3(-GOAL_X, 0.08, -19), new THREE.Vector3(-GOAL_X + 19, 0.08, -19), new THREE.Vector3(-GOAL_X + 19, 0.08, 19), new THREE.Vector3(-GOAL_X, 0.08, 19)]);
+    addLine([new THREE.Vector3(GOAL_X, 0.08, -19), new THREE.Vector3(GOAL_X - 19, 0.08, -19), new THREE.Vector3(GOAL_X - 19, 0.08, 19), new THREE.Vector3(GOAL_X, 0.08, 19)]);
+    const circlePts = [];
+    for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; circlePts.push(new THREE.Vector3(Math.cos(a) * 11, 0.08, Math.sin(a) * 11)); }
+    addLine(circlePts);
+    const arcL = [], arcR = [];
+    for (let i = -10; i <= 10; i++) {
+      const a = (i / 10) * 0.85;
+      arcL.push(new THREE.Vector3(-GOAL_X + 15 + Math.cos(a) * 10, 0.08, Math.sin(a) * 10));
+      arcR.push(new THREE.Vector3(GOAL_X - 15 - Math.cos(a) * 10, 0.08, Math.sin(a) * 10));
+    }
+    addLine(arcL); addLine(arcR);
+
+    const spotGeo = new THREE.CircleGeometry(0.68, 16);
+    const spotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    [[0, 0], [-GOAL_X + 15, 0], [GOAL_X - 15, 0]].forEach(([x, z]) => {
+      const sp = new THREE.Mesh(spotGeo, spotMat); sp.rotation.x = -Math.PI / 2; sp.position.set(x, 0.09, z); scene.add(sp);
+    });
+
+    function createAdTex(label) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#082040'; ctx.fillRect(0, 0, 512, 64);
+      ctx.fillStyle = '#38bdf8'; ctx.fillRect(0, 0, 512, 8);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(0, 56, 512, 8);
+      ctx.fillStyle = '#f8fafc'; ctx.font = '900 32px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, 256, 34);
+      return new THREE.CanvasTexture(c);
+    }
+    const adTex = createAdTex('AZ20 · V44 · SABAH · QARABAĞ');
+    const adMat = new THREE.MeshStandardMaterial({ map: adTex, emissive: 0x0ea5e9, emissiveMap: adTex, emissiveIntensity: 0.78, roughness: 0.24 });
+    [-1, 1].forEach(dir => {
+      for (let x = -54; x <= 54; x += 28) {
+        const board = new THREE.Mesh(new THREE.BoxGeometry(24, 2.4, 0.9), adMat);
+        board.position.set(x, 1.2, dir * (halfD + 4.2));
+        scene.add(board);
+      }
+    });
+
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
+    [[-92, -60], [92, -60], [-92, 60], [92, 60]].forEach(([x, z]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.45, 54, 8), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.32 }));
+      pole.position.set(x, 27, z);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.2, 3.0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      head.position.set(x, 54.5, z); head.lookAt(0, 0, 0);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(40, 68, 16, 1, true), beamMat);
+      cone.position.set(x * 0.55, 26, z * 0.55); cone.lookAt(0, 0, 0); cone.rotateX(Math.PI / 2);
+      scene.add(pole, head, cone);
+    });
+
+    const bowlMat = new THREE.MeshStandardMaterial({ color: 0x132847, roughness: 0.72, side: THREE.DoubleSide });
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(156, 108, 50, 64, 1, true), bowlMat);
+    bowl.position.y = 24; bowl.scale.set(1.08, 1, 0.88);
+    scene.add(bowl);
+
+    [32, 42, 48].forEach((y, idx) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(136 + idx * 4, idx === 1 ? 2.8 : 1.4, 12, 72),
+        new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x10b981 : (idx === 1 ? 0x38bdf8 : 0xfacc15) })
+      );
+      ring.rotation.x = Math.PI / 2; ring.position.y = y; ring.scale.set(1.08, 0.88, 1);
+      scene.add(ring);
+    });
+
+    function buildFanPersonGeometry() {
+      const positions = [];
+      function pushBox(cx, cy, cz, sx, sy, sz) {
+        const g = new THREE.BoxGeometry(sx, sy, sz);
+        const pos = g.attributes.position;
+        for (let i = 0; i < pos.count; i++) positions.push(pos.getX(i) + cx, pos.getY(i) + cy, pos.getZ(i) + cz);
+      }
+      pushBox(0, 0.0, 0, 1.05, 1.05, 0.56);
+      pushBox(0, 0.82, 0.04, 0.58, 0.62, 0.54);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.computeVertexNormals();
+      return geo;
+    }
+    const fanGeo = buildFanPersonGeometry();
+    const fanMat = new THREE.MeshStandardMaterial({ roughness: 0.58, metalness: 0.05 });
+    const fanPalette = [0x38bdf8, 0xfacc15, 0xf8fafc, 0x10b981, 0xf97316, 0x60a5fa];
+    const fanCount = 3400;
+    const fanInst = new THREE.InstancedMesh(fanGeo, fanMat, fanCount);
+    const fanBase = [];
+    const dummy = new THREE.Object3D(), col = new THREE.Color();
+    for (let i = 0; i < fanCount; i++) {
+      const tier = i % 10;
+      const angle = (i / fanCount) * Math.PI * 2 * 24 + tier * 0.2;
+      const r = 100 + tier * 4.1;
+      const bx = Math.cos(angle) * r * 1.08, by = 2.6 + tier * 3.5, bz = Math.sin(angle) * r * 0.88;
+      const yaw = Math.atan2(-bx, -bz);
+      fanBase.push({ x: bx, y: by, z: bz, yaw, phase: angle * 2 + tier });
+      dummy.position.set(bx, by, bz); dummy.rotation.set(0, yaw, 0); dummy.updateMatrix();
+      fanInst.setMatrixAt(i, dummy.matrix);
+      col.setHex(fanPalette[(i + tier * 3) % fanPalette.length]);
+      fanInst.setColorAt(i, col);
+    }
+    fanInst.instanceMatrix.needsUpdate = true;
+    if (fanInst.instanceColor) fanInst.instanceColor.needsUpdate = true;
+    scene.add(fanInst);
+
+    const flags = [];
+    [[-GOAL_X, -halfD], [GOAL_X, -halfD], [-GOAL_X, halfD], [GOAL_X, halfD]].forEach(([x, z]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 4.8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      pole.position.set(x, 2.4, z);
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.05, 0.14), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      cloth.position.set(x + 0.85, 4.2, z);
+      scene.add(pole, cloth); flags.push(cloth);
+    });
+
+    function buildNetGeometry(sideSign, widthZ, heightY, depthX) {
+      const pts = [];
+      const x0 = 0, x1 = sideSign * depthX, step = 0.88;
+      for (let z = -widthZ; z <= widthZ + 0.01; z += step) pts.push(x1, 0, z, x1, heightY, z);
+      for (let y = 0; y <= heightY + 0.01; y += step) pts.push(x1, y, -widthZ, x1, y, widthZ);
+      for (let x = 0; Math.abs(x) <= depthX + 0.01; x += sideSign * step) {
+        pts.push(x, 0, -widthZ, x, heightY, -widthZ); pts.push(x, 0, widthZ, x, heightY, widthZ);
+        pts.push(x, heightY, -widthZ, x, heightY, widthZ);
+      }
+      for (let y = 0; y <= heightY + 0.01; y += step) {
+        pts.push(x0, y, -widthZ, x1, y, -widthZ); pts.push(x0, y, widthZ, x1, y, widthZ);
+      }
+      for (let z = -widthZ; z <= widthZ + 0.01; z += step) pts.push(x0, heightY, z, x1, heightY, z);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      return g;
+    }
+
+    const goals = {};
+    function makeGoal(x, key) {
+      const g = new THREE.Group();
+      const sideSign = x < 0 ? -1 : 1;
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.45, roughness: 0.16 });
+      const strutMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.25 });
+      const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, GOAL_H, 14), postMat); p1.position.set(0, GOAL_H / 2, -GOAL_HALF_Z); p1.castShadow = true;
+      const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, GOAL_H, 14), postMat); p2.position.set(0, GOAL_H / 2, GOAL_HALF_Z); p2.castShadow = true;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, GOAL_HALF_Z * 2 + 0.64, 14), postMat); bar.rotation.x = Math.PI / 2; bar.position.set(0, GOAL_H, 0); bar.castShadow = true;
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, GOAL_DEPTH + 0.6, 8), strutMat); b1.rotation.z = Math.PI / 2; b1.position.set(sideSign * (GOAL_DEPTH / 2), 0.15, -GOAL_HALF_Z);
+      const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, GOAL_DEPTH + 0.6, 8), strutMat); b2.rotation.z = Math.PI / 2; b2.position.set(sideSign * (GOAL_DEPTH / 2), 0.15, GOAL_HALF_Z);
+      const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 7.6, 8), strutMat); s1.rotation.z = Math.atan2(GOAL_DEPTH, GOAL_H); s1.position.set(sideSign * (GOAL_DEPTH * 0.5), GOAL_H * 0.5, -GOAL_HALF_Z);
+      const s2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 7.6, 8), strutMat); s2.rotation.z = Math.atan2(GOAL_DEPTH, GOAL_H); s2.position.set(sideSign * (GOAL_DEPTH * 0.5), GOAL_H * 0.5, GOAL_HALF_Z);
+      const lineGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.55, GOAL_HALF_Z * 2), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.24, side: THREE.DoubleSide }));
+      lineGlow.rotation.x = -Math.PI / 2; lineGlow.position.set(0, 0.12, 0);
+      const netGroup = new THREE.Group();
+      const netLines = new THREE.LineSegments(buildNetGeometry(sideSign, GOAL_HALF_Z, GOAL_H, GOAL_DEPTH), new THREE.LineBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.72 }));
+      const netShade = new THREE.Mesh(new THREE.BoxGeometry(GOAL_DEPTH, GOAL_H, GOAL_HALF_Z * 2), new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.14, depthWrite: false }));
+      netShade.position.set(sideSign * (GOAL_DEPTH / 2), GOAL_H / 2, 0);
+      netGroup.add(netLines, netShade);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 22), adMat); board.position.set(sideSign * (GOAL_DEPTH + 1.2), 1.1, 0);
+      g.add(p1, p2, bar, b1, b2, s1, s2, lineGlow, netGroup, board); g.position.x = x; scene.add(g);
+      goals[key] = { root: g, netGroup, lineGlow, ripple: 0 };
+    }
+    makeGoal(-GOAL_X, 'left'); makeGoal(GOAL_X, 'right');
+
+    const setMarker = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.6, 32), new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
+    setMarker.rotation.x = -Math.PI / 2; setMarker.position.y = 0.15; setMarker.visible = false; scene.add(setMarker);
+
+    const trailPts = Array.from({ length: 16 }, () => new THREE.Vector3(0, 0.72, 0));
+    const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPts);
+    const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 }));
+    scene.add(trailLine);
+
+    function shortestAngle(from, to) { let diff = (to - from + Math.PI) % (Math.PI * 2); if (diff < 0) diff += Math.PI * 2; return from + diff - Math.PI; }
+    function moveToward(mesh, targetX, targetZ, maxSpeed, dt) {
+      const dx = targetX - mesh.position.x, dz = targetZ - mesh.position.z, dist = Math.hypot(dx, dz);
+      if (dist < 0.04) return;
+      const step = Math.min(dist, maxSpeed * dt);
+      mesh.position.x += (dx / dist) * step; mesh.position.z += (dz / dist) * step;
+    }
+
+    function createNumTex(num) {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d'); ctx.fillStyle = 'rgba(0,0,0,0)'; ctx.fillRect(0,0,64,64);
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 38px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(num), 32, 34);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const torsoProfile = [
+      new THREE.Vector2(0.01, 0.0),
+      new THREE.Vector2(0.45, 0.14),
+      new THREE.Vector2(0.54, 0.42),
+      new THREE.Vector2(0.62, 0.76),
+      new THREE.Vector2(0.71, 1.06),
+      new THREE.Vector2(0.52, 1.24),
+      new THREE.Vector2(0.01, 1.28)
+    ];
+    const sharedTorsoGeo = new THREE.LatheGeometry(torsoProfile, 18);
+
+    function spawnRunDust(x, z) {
+      if (dustPuffs.length > 45) return;
+      const m = new THREE.Mesh(
+        new THREE.RingGeometry(0.35, 1.05, 12),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.08, z);
+      m.userData.life = 1.0;
+      scene.add(m);
+      dustPuffs.push(m);
+    }
+
+    function attachGlbToAthlete(root, kitColor, isRef) {
+      if (!sharedGlbTemplate || isRef) return;
+      const ud = root.userData;
+      if (ud.glbHolder) { root.remove(ud.glbHolder); ud.glbHolder = null; }
+      ud.mixer = null;
+      const glbModel = sharedGlbTemplate.clone(true);
+      const box = new THREE.Box3().setFromObject(glbModel);
+      const h = Math.max(0.01, box.max.y - box.min.y);
+      const s = 3.25 / h;
+      glbModel.scale.setScalar(s);
+      const scaledBox = new THREE.Box3().setFromObject(glbModel);
+      glbModel.position.y -= scaledBox.min.y;
+      glbModel.traverse(obj => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          if (obj.material) {
+            obj.material = obj.material.clone();
+            if (obj.material.color) obj.material.color.lerp(new THREE.Color(kitColor), 0.35);
+          }
+        }
+      });
+      ud.bodyGroup.visible = false;
+      ud.glbHolder = glbModel;
+      root.add(glbModel);
+
+      if (sharedGlbAnimations && sharedGlbAnimations.length) {
+        const mixer = new THREE.AnimationMixer(glbModel);
+        const clip = sharedGlbAnimations.find(a => /run|sprint|walk|jog/i.test(a.name)) || sharedGlbAnimations[0];
+        const action = mixer.clipAction(clip);
+        action.play();
+        ud.mixer = mixer;
+      }
+    }
+
+    function createAthlete(kitColor, isGk, skinHex, isRef = false, isHero = false, jerseyNum = 9) {
+      const root = new THREE.Group(), bodyGroup = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: skinHex || 0xe2b08a, roughness: 0.56, metalness: 0.02 });
+      const hair = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88 });
+      const beardMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.92 });
+      const kitMat = new THREE.MeshStandardMaterial({ color: kitColor, roughness: 0.42, metalness: 0.06 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: isRef ? 0xfacc15 : 0xf8fafc, roughness: 0.46 });
+      const shortMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.68 });
+      const sockMat = new THREE.MeshStandardMaterial({ color: isRef ? 0x0f172a : 0xf1f5f9, roughness: 0.72 });
+      const bootMat = new THREE.MeshStandardMaterial({ color: isRef ? 0xfacc15 : (isGk ? 0x22c55e : 0x38bdf8), roughness: 0.34, metalness: 0.15 });
+      const gloveMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+
+      const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.38, 0.36, 18), shortMat); pelvis.position.y = 0.98;
+      const chest = new THREE.Mesh(sharedTorsoGeo, kitMat); chest.scale.set(1.04, 1.0, 0.78); chest.position.y = 1.16; chest.castShadow = true;
+      const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 12), kitMat); shoulderL.position.set(-0.62, 2.22, 0);
+      const shoulderR = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 12), kitMat); shoulderR.position.set(0.62, 2.22, 0);
+      const shoulderBar = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), kitMat); shoulderBar.scale.set(1.32, 0.42, 0.72); shoulderBar.position.y = 2.24;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.29, 0.12, 16), trimMat); collar.position.y = 2.43;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.22, 14), skin); neck.position.y = 2.55;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 16), skin); head.scale.set(0.95, 1.16, 1.02); head.position.y = 2.95; head.castShadow = true;
+      const earL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), skin); earL.position.set(-0.35, 2.94, 0);
+      const earR = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), skin); earR.position.set(0.35, 2.94, 0);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.385, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), hair); cap.position.y = 3.01;
+      const fringe = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.18), hair); fringe.position.set(0, 3.16, 0.26);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.08), beardMat); brow.position.set(0, 3.02, 0.34);
+      const goatee = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.14), beardMat); goatee.position.set(0, 2.66, 0.3);
+      const numPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55), new THREE.MeshBasicMaterial({ map: createNumTex(jerseyNum), transparent: true, depthWrite: false }));
+      numPlane.position.set(0, 1.78, -0.58); numPlane.rotation.y = Math.PI;
+
+      function makeArm(side) {
+        const arm = new THREE.Group(); arm.position.set(side * 0.76, 2.22, 0);
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.115, 0.42, 14), kitMat); upper.position.y = -0.2;
+        const elbow = new THREE.Group(); elbow.position.y = -0.41;
+        const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.085, 0.38, 14), isGk ? trimMat : skin); fore.position.y = -0.19;
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), isGk ? gloveMat : skin); hand.position.y = -0.4;
+        elbow.add(fore, hand); arm.add(upper, elbow); return { arm, elbow };
+      }
+      const armLObj = makeArm(-1), armRObj = makeArm(1);
+
+      function makeLeg(side) {
+        const leg = new THREE.Group(); leg.position.set(side * 0.28, 0.84, 0);
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.48, 14), shortMat); thigh.position.y = -0.23;
+        const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), skin); kneeCap.position.set(0, -0.46, 0.06);
+        const knee = new THREE.Group(); knee.position.y = -0.46;
+        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.105, 0.46, 14), sockMat); calf.position.y = -0.24;
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.17, 0.72), bootMat); boot.position.set(0, -0.48, 0.2);
+        const toe = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), bootMat); toe.scale.set(1.0, 0.65, 1.25); toe.position.set(0, -0.5, 0.52);
+        knee.add(calf, boot, toe); leg.add(thigh, kneeCap, knee); return { leg, knee };
+      }
+      const L = makeLeg(-1), R = makeLeg(1);
+
+      const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.8, 0.06), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      cardMesh.position.set(0, 3.85, 0); cardMesh.visible = false;
+
+      bodyGroup.add(pelvis, chest, shoulderL, shoulderR, shoulderBar, collar, neck, head, earL, earR, cap, fringe, brow, goatee, numPlane, armLObj.arm, armRObj.arm, L.leg, R.leg);
+      if (isRef) bodyGroup.add(cardMesh);
+      if (isHero) bodyGroup.scale.setScalar(1.12);
+      if (isGk) bodyGroup.scale.setScalar(1.08);
+
+      const marker = new THREE.Mesh(new THREE.RingGeometry(1.45, 2.15, 32), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }));
+      marker.rotation.x = -Math.PI / 2; marker.position.y = 0.1; marker.visible = false;
+      const groundDisc = new THREE.Mesh(new THREE.CircleGeometry(1.22, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42 }));
+      groundDisc.rotation.x = -Math.PI / 2; groundDisc.position.y = 0.05;
+      root.add(bodyGroup, marker, groundDisc);
+      root.userData = { bodyGroup, glbHolder: null, mixer: null, runPhase: Math.random() * 6, kitMat, kitColor, armL: armLObj.arm, armR: armRObj.arm, elbowL: armLObj.elbow, elbowR: armRObj.elbow, legL: L.leg, legR: R.leg, kneeL: L.knee, kneeR: R.knee, cardMesh, marker, phase: Math.random() * 6, kick: 0, throwAnim: 0, dive: 0, jumpY: 0, whistleAnim: 0, isGk, isRef };
+      scene.add(root);
+      glbAthletes.push(root);
+      if (sharedGlbTemplate && !isRef) attachGlbToAthlete(root, kitColor, isRef);
+      return root;
+    }
+
+    let glbStarted = false;
+    function loadGlbPlayerTemplate() {
+      if (glbStarted) return;
+      const LoaderCtor = window.AZ20_GLTFLoader || (THREE && THREE.GLTFLoader);
+      if (!LoaderCtor) return;
+      glbStarted = true;
+      const loader = new LoaderCtor();
+      let idx = 0;
+      const tryNext = () => {
+        if (idx >= PLAYER_MODEL_URLS.length) {
+          log('ℹ️ GLB yüklənmədi, fallback fiqurlar aktivdir.');
+          return;
+        }
+        const url = PLAYER_MODEL_URLS[idx++];
+        loader.load(
+          url,
+          gltf => {
+            sharedGlbTemplate = gltf.scene;
+            sharedGlbAnimations = gltf.animations || [];
+            glbAthletes.forEach(a => attachGlbToAthlete(a, a.userData.kitColor, a.userData.isRef));
+            log('✅ 3D futbolçu GLB modeli yükləndi!');
+          },
+          undefined,
+          tryNext
+        );
+      };
+      tryNext();
+    }
+    window.addEventListener('az20:loader-ready', loadGlbPlayerTemplate);
+    setTimeout(loadGlbPlayerTemplate, 1200);
+
+    const skins = [0xd9a47d, 0xe6b692, 0xc68a63, 0xebb994, 0xdfa882];
+    const kickoffHome = [[-GOAL_X + 2.2, 0], [-36, -21], [-36, 21], [-15, -10], [-2.8, 0]];
+    const kickoffAway = [[GOAL_X - 2.2, 0], [36, 21], [36, -21], [15, 10], [5.5, 0]];
+    const attackHome = [[-GOAL_X + 2.2, 0], [-20, -25], [-20, 25], [22, -12], [48, 0]];
+    const attackAway = [[GOAL_X - 2.2, 0], [20, 25], [20, -25], [-22, 12], [-48, 0]];
+
+    let homeTeam = kickoffHome.map((c, i) => { const m = createAthlete(i === 0 ? 0x38bdf8 : 0x2563eb, i === 0, skins[i], false, i === 4, [1, 4, 5, 8, 9][i]); m.position.set(c[0], 0, c[1]); return m; });
+    let awayTeam = kickoffAway.map((c, i) => { const m = createAthlete(i === 0 ? 0xfacc15 : 0x0f172a, i === 0, skins[(i+2)%5], false, false, [1, 2, 6, 7, 10][i]); m.position.set(c[0], 0, c[1]); return m; });
+    const referee = createAthlete(0xf97316, false, 0xe2b08a, true, false, 0); referee.position.set(6, 0, -22);
+
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.76, 18, 18), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.18 }));
+    ball.position.set(0, 0.76, 0); scene.add(ball);
+    const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(1.12, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
+    ballShadow.rotation.x = -Math.PI / 2; ballShadow.position.y = 0.06; scene.add(ballShadow);
+
+    const lobby = document.getElementById('lobby'), padOverlay = document.getElementById('padOverlay'), statsModal = document.getElementById('statsModal');
+    const leagueSel = document.getElementById('leagueSel'), homeSel = document.getElementById('homeSel'), awaySel = document.getElementById('awaySel'), tacticSel = document.getElementById('tacticSel');
+    function setLobbyOpen(open) {
+      lobby.style.display = open ? 'flex' : 'none';
+      padOverlay.classList.toggle('hidden', open || statsModal.style.display === 'flex');
+      if (open) renderLobbyPanels();
+    }
+    window.toggleLobby = () => setLobbyOpen(lobby.style.display !== 'flex');
+    window.toggleStats = open => { statsModal.style.display = open ? 'flex' : 'none'; padOverlay.classList.toggle('hidden', open || lobby.style.display === 'flex'); updateStatsModal(); };
+
+    document.querySelectorAll('.tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          league: leagueSel.value, home: homeSel.value, away: awaySel.value,
+          tactic: tacticSel.value, camMode, ttsEnabled, budget, fixtures, fixtureIdx, customLeagues: LEAGUES
+        }));
+      } catch (_) {}
+    }
+
+    function generateFixtures() {
+      const clubs = LEAGUES[leagueSel.value].clubs;
+      fixtures = [];
+      for (let i = 0; i < clubs.length; i++) for (let j = i + 1; j < clubs.length; j++) fixtures.push({ home: i, away: j, score: '' });
+      fixtureIdx = 0; renderLobbyPanels(); savePrefs();
+    }
+
+    function renderLobbyPanels() {
+      const clubs = LEAGUES[leagueSel.value].clubs;
+      document.getElementById('budgetTxt').textContent = `Büdcə: €${budget}M`;
+
+      const fBox = document.getElementById('fixturesList'); fBox.innerHTML = '';
+      fixtures.forEach((f, idx) => {
+        const h = clubs[f.home] || clubs[0], a = clubs[f.away] || clubs[0];
+        const row = document.createElement('div'); row.className = 'list-item';
+        row.innerHTML = `<span>#${idx + 1} ${h.short} vs ${a.short} ${f.score ? '(' + f.score + ')' : ''}</span>`;
+        const b = document.createElement('button'); b.className = 'btn-blue'; b.textContent = 'Seç';
+        b.onclick = () => { homeSel.value = String(f.home); awaySel.value = String(f.away); fixtureIdx = idx; applyTeams(); startMatch(); };
+        row.appendChild(b); fBox.appendChild(row);
+      });
+
+      const mBox = document.getElementById('marketList'); mBox.innerHTML = '';
+      TRANSFER_MARKET.forEach(p => {
+        const row = document.createElement('div'); row.className = 'list-item';
+        row.innerHTML = `<span>${p.name} · <b>${p.pos}</b> · OVR ${p.ovr} · <span class="budget-tag">€${p.price}M</span></span>`;
+        const b = document.createElement('button'); b.className = 'btn-gold'; b.textContent = 'Transfer Et';
+        b.onclick = () => {
+          if (budget < p.price) { log('⚠️ Büdcə kifayət etmir!'); return; }
+          budget -= p.price;
+          const club = clubs[Number(homeSel.value)] || clubs[0];
+          const slot = p.pos === 'GK' ? 0 : (p.pos === 'DEF' ? 1 : (p.pos === 'MID' ? 3 : 4));
+          club.squad[slot] = p.name; club.ovr = Math.min(95, club.ovr + 1);
+          applyTeams(); renderLobbyPanels(); savePrefs();
+          log(`🔁 Transfer: ${p.name} → ${club.name} (€${p.price}M)`);
+        };
+        row.appendChild(b); mBox.appendChild(row);
+      });
+
+      const sBox = document.getElementById('squadList'); sBox.innerHTML = '';
+      const club = clubs[Number(homeSel.value)] || clubs[0];
+      const roles = ['GK', 'DEF', 'DEF', 'MID', 'FWD'];
+      club.squad.forEach((name, idx) => {
+        const row = document.createElement('div'); row.className = 'list-item';
+        row.innerHTML = `<span>#${idx + 1} ${roles[idx]} — <b>${name}</b></span>`;
+        const b = document.createElement('button'); b.className = 'btn-gray'; b.textContent = 'Kontrol';
+        b.onclick = () => { setControlled(idx); setLobbyOpen(false); };
+        row.appendChild(b); sBox.appendChild(row);
+      });
+    }
+
+    function populateClubs(savedHome = null, savedAway = null) {
+      const clubs = LEAGUES[leagueSel.value].clubs;
+      homeSel.innerHTML = ''; awaySel.innerHTML = '';
+      clubs.forEach((c, i) => { homeSel.add(new Option(c.name, i)); awaySel.add(new Option(c.name, i)); });
+      homeSel.value = savedHome !== null && clubs[savedHome] ? String(savedHome) : '0';
+      awaySel.value = savedAway !== null && clubs[savedAway] ? String(savedAway) : (clubs.length > 1 ? '1' : '0');
+      applyTeams();
+      if (!fixtures.length) generateFixtures();
+      else renderLobbyPanels();
+    }
+    function applyTeams() {
+      const clubs = LEAGUES[leagueSel.value].clubs;
+      const h = clubs[Number(homeSel.value)] || clubs[0], a = clubs[Number(awaySel.value)] || clubs[1] || clubs[0];
+      document.getElementById('homeDot').style.background = '#' + h.kit.toString(16).padStart(6, '0');
+      document.getElementById('awayDot').style.background = '#' + a.kit.toString(16).padStart(6, '0');
+      document.getElementById('homeOvr').textContent = 'OVR ' + h.ovr; document.getElementById('awayOvr').textContent = 'OVR ' + a.ovr;
+      document.getElementById('hShort').textContent = h.short; document.getElementById('aShort').textContent = a.short;
+      homeTeam.forEach((m, i) => { const c = i === 0 ? h.gk : h.kit; m.userData.kitColor = c; m.userData.kitMat.color.setHex(c); attachGlbToAthlete(m, c, false); });
+      awayTeam.forEach((m, i) => { const c = i === 0 ? a.gk : a.kit; m.userData.kitColor = c; m.userData.kitMat.color.setHex(c); attachGlbToAthlete(m, c, false); });
+      renderLobbyPanels(); savePrefs();
+    }
+    leagueSel.addEventListener('change', () => { fixtures = []; populateClubs(); });
+    homeSel.addEventListener('change', applyTeams);
+    awaySel.addEventListener('change', applyTeams);
+    tacticSel.addEventListener('change', savePrefs);
+    document.getElementById('swapTeams').addEventListener('click', () => { const t = homeSel.value; homeSel.value = awaySel.value; awaySel.value = t; applyTeams(); });
+    document.getElementById('autoPairBtn').addEventListener('click', () => {
+      const clubs = LEAGUES[leagueSel.value].clubs;
+      const h = Math.floor(Math.random() * clubs.length);
+      let a = Math.floor(Math.random() * clubs.length);
+      if (clubs.length > 1 && a === h) a = (h + 1) % clubs.length;
+      homeSel.value = String(h); awaySel.value = String(a); applyTeams();
+    });
+    document.getElementById('genFixturesBtn').addEventListener('click', generateFixtures);
+    document.getElementById('nextFixtureBtn').addEventListener('click', () => {
+      if (!fixtures.length) generateFixtures();
+      const f = fixtures[fixtureIdx % fixtures.length];
+      homeSel.value = String(f.home); awaySel.value = String(f.away);
+      fixtureIdx = (fixtureIdx + 1) % fixtures.length; applyTeams(); startMatch();
+    });
+    document.getElementById('lobbyBtn').addEventListener('click', () => setLobbyOpen(lobby.style.display !== 'flex'));
+    document.getElementById('statsBtn').addEventListener('click', () => window.toggleStats(statsModal.style.display !== 'flex'));
+    document.getElementById('ttsBtn').addEventListener('click', e => { ttsEnabled = !ttsEnabled; e.target.textContent = ttsEnabled ? '🔊 Səs: AÇIQ' : '🔇 Səs: BAĞLI'; savePrefs(); });
+
+    const joyEl = document.getElementById('joystick'), knobEl = document.getElementById('joyKnob');
+    let joyVec = { x: 0, y: 0 }, joyActive = false, joyPointerId = null;
+    function updateJoy(clientX, clientY) {
+      const rect = joyEl.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2, maxR = 32;
+      let dx = clientX - cx, dy = clientY - cy;
+      if (stage.classList.contains('rotated')) { const rx = clientY - cy, ry = -(clientX - cx); dx = rx; dy = ry; }
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      knobEl.style.transform = `translate(${dx}px, ${dy}px)`; joyVec = { x: dx / maxR, y: dy / maxR };
+    }
+    joyEl.addEventListener('pointerdown', e => { joyActive = true; joyPointerId = e.pointerId; joyEl.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+    joyEl.addEventListener('pointermove', e => { if (joyActive && e.pointerId === joyPointerId) updateJoy(e.clientX, e.clientY); });
+    function endJoy(e) { if (!joyActive || (e && e.pointerId !== joyPointerId)) return; joyActive = false; joyPointerId = null; joyVec = { x: 0, y: 0 }; knobEl.style.transform = 'translate(0px,0px)'; }
+    joyEl.addEventListener('pointerup', endJoy); joyEl.addEventListener('pointercancel', endJoy);
+
+    let ctrlIdx = 4, owner = { side: 'home', idx: 4 }, lastTouchSide = 'home', ballVel = new THREE.Vector3(), shotTarget = null, camMode = 0;
+    let playing = false, penaltyMode = false, min = 0, hG = 0, aG = 0, yc = 0, rc = 0, hYc = 0, hRc = 0, aYc = 0, aRc = 0, timer = null;
+    let aiCooldown = 0, aiPassCooldown = 0, goalPending = false, goalLock = false, goalNetTrap = null, replayTimer = 0;
+    let kickoffTimer = 0, passProtect = 0, glowPower = 0, bannerCooldown = 0, saveBannerCooldown = 0, camShake = 0, setPieceLock = 0, awayGkClearTimer = 0, homeGkClearTimer = 0, foulCooldown = 0, markerTimer = 0, setPieceCamTimer = 0, stallTicks = 0;
+    let setPieceFocus = new THREE.Vector3();
+    let stamina = 100, sprinting = false, chargingShot = false, shotCharge = 0;
+    const stats = { homeTicks: 0, awayTicks: 0, hShots: 0, aShots: 0, hSaves: 0, aSaves: 0 };
+
+    function updateStatsModal() {
+      const tot = Math.max(1, stats.homeTicks + stats.awayTicks);
+      const hp = Math.round((stats.homeTicks / tot) * 100);
+      document.getElementById('statPoss').textContent = `${hp}% - ${100 - hp}%`;
+      document.getElementById('statShots').textContent = `${stats.hShots} - ${stats.aShots}`;
+      document.getElementById('statSaves').textContent = `${stats.hSaves} - ${stats.aSaves}`;
+      document.getElementById('statCards').textContent = `${hYc}/${hRc} - ${aYc}/${aRc}`;
+    }
+
+    function showSetMarker(x, z, colorHex = 0xfacc15) {
+      setMarker.position.set(x, 0.15, z); setMarker.material.color.setHex(colorHex); setMarker.visible = true;
+      markerTimer = 110; setPieceFocus.set(x, 1.5, z); setPieceCamTimer = 65;
+    }
+    function setControlled(idx) {
+      ctrlIdx = Math.max(0, Math.min(4, idx));
+      document.getElementById('possTxt').textContent = ctrlIdx === 0 ? 'Kontrol: GK #1' : 'Kontrol: #' + (ctrlIdx + 1);
+    }
+    function switchToClosestHome(includeGk = false) {
+      let best = 4, bestD = 999;
+      for (let i = includeGk ? 0 : 1; i <= 4; i++) { const d = homeTeam[i].position.distanceTo(ball.position); if (d < bestD) { bestD = d; best = i; } }
+      setControlled(best);
+    }
+    window.switchCtrl = () => {
+      let best = 4, bestD = 999;
+      for (let i = 0; i <= 4; i++) { if (i === ctrlIdx) continue; const d = homeTeam[i].position.distanceTo(ball.position); if (d < bestD) { bestD = d; best = i; } }
+      setControlled(best);
+    };
+    function log(t) { const d = document.createElement('div'); d.className = 'feed-item'; d.textContent = t; document.getElementById('feed').prepend(d); }
+
+    let bannerTimer = null;
+    function showBanner(title, sub, alert = false, isSave = false) {
+      if (isSave && saveBannerCooldown > 0) return;
+      if (isSave) saveBannerCooldown = 260;
+      if (alert && bannerCooldown > 0) return;
+      if (alert) bannerCooldown = 160;
+      const el = document.getElementById('banner'), box = document.getElementById('bannerBox');
+      document.getElementById('bannerTitle').textContent = title; document.getElementById('bannerSub').textContent = sub;
+      box.className = alert ? 'banner-box alert' : 'banner-box'; el.style.display = 'flex';
+      clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { el.style.display = 'none'; }, 1050);
+    }
+
+    function updateCardsHud() { document.getElementById('ycTxt').textContent = String(yc); document.getElementById('rcTxt').textContent = String(rc); }
+    function showRefCard(colorHex) {
+      if (!referee.userData.cardMesh) return;
+      referee.userData.cardMesh.material.color.setHex(colorHex); referee.userData.cardMesh.visible = true;
+      setTimeout(() => { if (referee.userData.cardMesh) referee.userData.cardMesh.visible = false; }, 1600);
+    }
+
+    function checkOffside(side, targetIdx) {
+      const atk = side === 'home' ? homeTeam : awayTeam, def = side === 'home' ? awayTeam : homeTeam, tgt = atk[targetIdx];
+      if (!tgt) return false;
+      const defsX = def.slice(1).map(m => m.position.x);
+      const lastDefX = side === 'home' ? Math.max(...defsX) : Math.min(...defsX);
+      return side === 'home' ? (tgt.position.x > lastDefX + 4.0 && tgt.position.x > 8) : (tgt.position.x < lastDefX - 4.0 && tgt.position.x < -8);
+    }
+
+    function triggerFoul(freeKickSide, cardType = 'none') {
+      if (foulCooldown > 0 || goalPending || goalLock) return;
+      foulCooldown = 120; referee.userData.whistleAnim = 1.0;
+      if (cardType === 'yellow') { yc++; if (freeKickSide === 'home') aYc++; else hYc++; showRefCard(0xfacc15); }
+      if (cardType === 'red') { rc++; if (freeKickSide === 'home') aRc++; else hRc++; showRefCard(0xef4444); }
+      updateCardsHud();
+      const x = THREE.MathUtils.clamp(ball.position.x, -GOAL_X + 14, GOAL_X - 14), z = THREE.MathUtils.clamp(ball.position.z, -halfD + 6, halfD - 6);
+      referee.position.set(x + 2.2, 0, z - 2.6); showSetMarker(x, z, 0xef4444);
+      ball.position.set(x, 0.76, z); ballVel.set(0, 0, 0); shotTarget = null;
+      const team = freeKickSide === 'home' ? homeTeam : awayTeam, opp = freeKickSide === 'home' ? awayTeam : homeTeam, dir = freeKickSide === 'home' ? 1 : -1;
+      team[4].position.set(x - dir * 3.2, 0, z); opp[1].position.set(x + dir * 7.2, 0, z - 1.5); opp[2].position.set(x + dir * 7.2, 0, z + 1.5);
+      owner = { side: freeKickSide, idx: 4 }; lastTouchSide = freeKickSide; passProtect = 30; setPieceLock = 32;
+      if (freeKickSide === 'home') setControlled(4);
+      playWhistle(2650, 0.28);
+      const cardTxt = cardType === 'red' ? ' · QIRMIZI KART!' : (cardType === 'yellow' ? ' · Sarı kart' : '');
+      showBanner('CƏRİMƏ ZƏRBƏSİ!', `${freeKickSide === 'home' ? 'Sənin' : 'Rəqibin'} vuruşun${cardTxt}`, true);
+      log(`${min}' 🟨 Qayda pozuntusu (${freeKickSide === 'home' ? 'Ev' : 'Qonaq'})${cardTxt}`);
+    }
+
+    function resetKickoff(kickSide = 'home') {
+      homeTeam.forEach((m, i) => m.position.set(kickoffHome[i][0], 0, kickoffHome[i][1]));
+      awayTeam.forEach((m, i) => m.position.set(kickoffAway[i][0], 0, kickoffAway[i][1]));
+      ball.position.set(0, 0.76, 0); ballVel.set(0, 0, 0); shotTarget = null; goalNetTrap = null; replayTimer = 0; stallTicks = 0;
+      owner = { side: kickSide, idx: 4 }; lastTouchSide = kickSide; setControlled(4);
+      goalPending = false; goalLock = false; penaltyMode = false; kickoffTimer = 55; passProtect = 26; setPieceLock = 25; awayGkClearTimer = 0; homeGkClearTimer = 0;
+      playWhistle(2350, 0.28); showBanner('MƏRKƏZDƏN BAŞLAMA', `${document.getElementById('hShort').textContent} vs ${document.getElementById('aShort').textContent}`, false);
+    }
+
+    function restartThrowIn(side, zEdge) {
+      const x = THREE.MathUtils.clamp(ball.position.x, -GOAL_X + 8, GOAL_X - 8), z = zEdge > 0 ? halfD - 0.8 : -halfD + 0.8;
+      referee.userData.whistleAnim = 0.8; referee.position.set(x, 0, z > 0 ? z - 4.5 : z + 4.5); showSetMarker(x, z, 0x38bdf8);
+      ball.position.set(x, 1.35, z); ballVel.set(0, 0, 0); shotTarget = null; stallTicks = 0;
+      const team = side === 'home' ? homeTeam : awayTeam;
+      team[4].position.set(x, 0, z > 0 ? z + 1.8 : z - 1.8); team[4].userData.throwAnim = 1.0;
+      owner = { side, idx: 4 }; lastTouchSide = side; passProtect = 28; setPieceLock = 32;
+      if (side === 'home') setControlled(4);
+      playWhistle(2500, 0.14); showBanner('AUT!', side === 'home' ? 'Sənin autun' : 'Rəqibin autu', false);
+      log(`${min}' ↩️ AUT (${side === 'home' ? 'Ev' : 'Qonaq'})`);
+    }
+
+    function restartCorner(side, xEdge, zEdge) {
+      const x = xEdge > 0 ? GOAL_X - 0.8 : -GOAL_X + 0.8, z = zEdge > 0 ? halfD - 0.8 : -halfD + 0.8;
+      referee.userData.whistleAnim = 0.9; referee.position.set(x > 0 ? x - 6 : x + 6, 0, z > 0 ? z - 6 : z + 6); showSetMarker(x, z, 0x10b981);
+      ball.position.set(x, 0.76, z); ballVel.set(0, 0, 0); shotTarget = null; stallTicks = 0;
+      const team = side === 'home' ? homeTeam : awayTeam, opp = side === 'home' ? awayTeam : homeTeam;
+      team[4].position.set(x > 0 ? x - 1.8 : x + 1.8, 0, z > 0 ? z - 1.8 : z + 1.8); team[4].userData.kick = 0.9;
+      const gx = x > 0 ? GOAL_X - 8 : -GOAL_X + 8; opp[1].position.set(gx, 0, -3.5); opp[2].position.set(gx, 0, 3.5);
+      owner = { side, idx: 4 }; lastTouchSide = side; passProtect = 28; setPieceLock = 32;
+      if (side === 'home') setControlled(4);
+      playWhistle(2600, 0.16); showBanner('KORNER!', side === 'home' ? 'Sənin künc zərbən' : 'Rəqibin künc zərbəsi', false);
+      log(`${min}' 🚩 KORNER (${side === 'home' ? 'Ev' : 'Qonaq'})`);
+    }
+
+    function passTo(side, fromIdx, toIdx, speed, isThrough = false, ignoreDist = false) {
+      const team = side === 'home' ? homeTeam : awayTeam, from = team[fromIdx], tgt = team[toIdx];
+      if (!from || !tgt) return;
+      if (!ignoreDist && from.position.distanceTo(ball.position) > 14.0) return;
+      if (isThrough && fromIdx !== 0 && checkOffside(side, toIdx)) {
+        referee.userData.whistleAnim = 1.0; showSetMarker(tgt.position.x, tgt.position.z, 0xef4444); playWhistle(2750, 0.24);
+        showBanner('OFSAYD!', side === 'home' ? 'Sənin hücumçun ofsaydda' : 'Rəqib ofsaydda', true);
+        const oppSide = side === 'home' ? 'away' : 'home', oppTeam = oppSide === 'home' ? homeTeam : awayTeam;
+        ball.position.set(THREE.MathUtils.clamp(tgt.position.x, -GOAL_X + 14, GOAL_X - 14), 0.76, THREE.MathUtils.clamp(tgt.position.z, -halfD + 6, halfD - 6));
+        ballVel.set(0, 0, 0); shotTarget = null; oppTeam[1].position.set(ball.position.x, 0, ball.position.z);
+        owner = { side: oppSide, idx: 1 }; lastTouchSide = oppSide; if (oppSide === 'home') setControlled(1);
+        passProtect = 26; setPieceLock = 25; return;
+      }
+      const leadX = isThrough ? THREE.MathUtils.clamp(tgt.position.x + (side === 'home' ? 14 : -14), -GOAL_X + 6, GOAL_X - 6) : tgt.position.x;
+      const leadZ = THREE.MathUtils.clamp(tgt.position.z + (Math.random() - 0.5) * 1.4, -halfD + 3, halfD - 3);
+      const dir = new THREE.Vector3(leadX - ball.position.x, 0, leadZ - ball.position.z);
+      if (dir.length() < 0.5) return; dir.normalize();
+      from.rotation.y = Math.atan2(dir.x, dir.z); from.userData.kick = 1.25;
+      owner = { side: null, idx: 0 }; lastTouchSide = side; passProtect = 10;
+      ballVel.set(dir.x * speed, fromIdx === 0 ? 0.46 : (Math.abs(ball.position.x) > GOAL_X - 6 ? 0.42 : 0.14), dir.z * speed);
+      shotTarget = { kind: 'pass', side, idx: toIdx, kickerSide: side, kickerIdx: fromIdx, age: 0, isGkClear: fromIdx === 0 };
+      if (side === 'home') setControlled(toIdx);
+    }
+
+    window.passBall = () => {
+      if (goalLock || goalPending || owner.side !== 'home') return;
+      if (owner.idx === 0) {
+        homeGkClearTimer = 0;
+        const mates = [1, 2, 3, 4].sort((a, b) => homeTeam[b].position.x - homeTeam[a].position.x);
+        passTo('home', 0, mates[0] || 2, 1.62, true, true);
+        return;
+      }
+      const cand = [1, 2, 3, 4].filter(i => i !== owner.idx);
+      passTo('home', owner.idx, cand.sort((a, b) => homeTeam[b].position.x - homeTeam[a].position.x)[0], 1.32, false);
+    };
+    window.throughBall = () => { if (goalLock || goalPending || owner.side !== 'home') return; const cand = [2, 3, 4].filter(i => i !== owner.idx); passTo('home', owner.idx, cand[cand.length - 1] || 4, owner.idx === 0 ? 1.68 : 1.44, true); };
+    window.pressSteal = () => {
+      const ctrl = homeTeam[ctrlIdx];
+      if (ctrl.position.distanceTo(ball.position) < 18.0) {
+        if (owner.side === 'away' && Math.random() < 0.16) { triggerFoul('home', Math.random() < 0.25 ? 'yellow' : 'none'); return; }
+        owner = { side: 'home', idx: ctrlIdx }; lastTouchSide = 'home'; shotTarget = null; ballVel.set(0, 0, 0); passProtect = 26;
+        log(`${min}' ⚡ Presinq! Topu aldın.`);
+      }
+    };
+
+    const sprintBtn = document.getElementById('sprintBtn');
+    sprintBtn.addEventListener('pointerdown', e => { e.preventDefault(); sprinting = true; });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => sprintBtn.addEventListener(ev, () => { sprinting = false; }));
+
+    function releaseShot(powerFactor = 0.65) {
+      if (goalLock || goalPending || owner.side !== 'home') return;
+      if (owner.idx === 0) { window.passBall(); return; }
+      const shooter = homeTeam[owner.idx];
+      if (!shooter || shooter.position.distanceTo(ball.position) > 9.0) return;
+      const p = THREE.MathUtils.clamp(powerFactor, 0.2, 1.0);
+      const zAim = THREE.MathUtils.clamp((joyVec.y || 0) * 5.6, -5.6, 5.6);
+      const isHigh = p > 0.58;
+      const dir = new THREE.Vector3(GOAL_X + 1.4, 0, zAim).sub(ball.position).setY(0).normalize();
+      shooter.rotation.y = Math.atan2(dir.x, dir.z); shooter.userData.kick = 1.3;
+      owner = { side: null, idx: 0 }; lastTouchSide = 'home'; stats.hShots++;
+      const speed = 1.45 + p * 0.72;
+      ballVel.set(dir.x * speed, isHigh ? 0.24 + p * 0.22 : 0.11, dir.z * speed);
+      shotTarget = { kind: 'shot', side: 'home', zAim, kickerSide: 'home', kickerIdx: ctrlIdx };
+      triggerGkAnim(awayTeam[0], zAim, isHigh); switchToClosestHome(false);
+      camShake = 0.35 + p * 0.35; penaltyMode = false;
+    }
+
+    const shootBtn = document.getElementById('shootBtn');
+    shootBtn.addEventListener('pointerdown', e => { e.preventDefault(); if (owner.side === 'home') { chargingShot = true; shotCharge = 0.22; } });
+    function finishShotCharge() { if (!chargingShot) return; chargingShot = false; releaseShot(shotCharge); shotCharge = 0; document.getElementById('powerFill').style.width = '0%'; }
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => shootBtn.addEventListener(ev, finishShotCharge));
+    window.shootBall = () => releaseShot(0.65);
+
+    function startPenalty() {
+      penaltyMode = true; goalPending = false; goalLock = false; shotTarget = null; goalNetTrap = null; replayTimer = 0;
+      ball.position.set(GOAL_X - 15, 0.76, 0); ballVel.set(0, 0, 0);
+      homeTeam[4].position.set(GOAL_X - 19, 0, 0); awayTeam[0].position.set(GOAL_X - 1.8, 0, 0);
+      showSetMarker(GOAL_X - 15, 0, 0xfacc15); owner = { side: 'home', idx: 4 }; lastTouchSide = 'home'; setControlled(4);
+      playWhistle(2700, 0.35); showBanner('PENALTİ!', 'ZƏRBƏ düyməsini basılı saxla', true);
+    }
+    window.triggerPen = () => { setLobbyOpen(false); playing = true; startPenalty(); };
+    document.getElementById('penBtn').addEventListener('click', window.triggerPen);
+
+    function triggerGkAnim(gk, zAim, isHighShot = false) { gk.userData.dive = THREE.MathUtils.clamp(zAim / 4.2, -1.2, 1.2); gk.userData.jumpY = isHighShot ? 2.4 : 1.35; }
+    function updateHud() { document.getElementById('scoreTxt').textContent = `${hG} - ${aG}`; document.getElementById('minTxt').textContent = String(min).padStart(2, '0') + "'"; }
+    const camLabels = ['Kam: TV+', 'Kam: Taktik', 'Kam: Oyunçu'];
+    window.cycleCam = () => {
+      camMode = (camMode + 1) % 3; document.getElementById('camBtn').textContent = camLabels[camMode];
+      const rc = document.getElementById('rotCamBtn'); if (rc) rc.textContent = camLabels[camMode]; savePrefs();
+    };
+    document.getElementById('camBtn').addEventListener('click', window.cycleCam);
+
+    function startMatch() {
+      setLobbyOpen(false); toggleStats(false); playing = true; min = 0; hG = 0; aG = 0; yc = 0; rc = 0; hYc = 0; hRc = 0; aYc = 0; aRc = 0; stamina = 100;
+      stats.homeTicks = 0; stats.awayTicks = 0; stats.hShots = 0; stats.aShots = 0; stats.hSaves = 0; stats.aSaves = 0;
+      updateCardsHud(); updateHud(); resetKickoff('home'); clearInterval(timer);
+      timer = setInterval(() => {
+        if (!playing || goalLock || goalPending || penaltyMode) return;
+        min += 1; updateHud();
+        if (min >= 90) {
+          clearInterval(timer); playing = false; playWhistle(2100, 0.45);
+          if (fixtures[fixtureIdx]) fixtures[fixtureIdx].score = `${hG}-${aG}`;
+          budget += 8; savePrefs(); log(`🏁 Yekun: ${hG} - ${aG}`); toggleStats(true);
+        }
+      }, 2200);
+    }
+    window.startMatch = startMatch;
+    document.getElementById('startBtn').addEventListener('click', startMatch);
+    document.getElementById('playFromLobby').addEventListener('click', startMatch);
+
+    (function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) { populateClubs(); setLobbyOpen(true); return; }
+        const p = JSON.parse(raw);
+        if (p.customLeagues) Object.assign(LEAGUES, p.customLeagues);
+        if (typeof p.budget === 'number') budget = p.budget;
+        if (Array.isArray(p.fixtures)) fixtures = p.fixtures;
+        if (typeof p.fixtureIdx === 'number') fixtureIdx = p.fixtureIdx;
+        if (p.league && LEAGUES[p.league]) leagueSel.value = p.league;
+        if (p.tactic) tacticSel.value = p.tactic;
+        if (typeof p.ttsEnabled === 'boolean') { ttsEnabled = p.ttsEnabled; document.getElementById('ttsBtn').textContent = ttsEnabled ? '🔊 Səs: AÇIQ' : '🔇 Səs: BAĞLI'; }
+        if (typeof p.camMode === 'number') { camMode = p.camMode % 3; document.getElementById('camBtn').textContent = camLabels[camMode]; const rc = document.getElementById('rotCamBtn'); if (rc) rc.textContent = camLabels[camMode]; }
+        populateClubs(p.home, p.away); setLobbyOpen(true);
+      } catch (_) { populateClubs(); setLobbyOpen(true); }
+    })();
+
+    function animateAthlete(mesh, vx, vz, isSelected, dt = 1) {
+      const ud = mesh.userData; ud.marker.visible = isSelected;
+      const spd = Math.hypot(vx, vz);
+      const isMoving = spd > 0.015;
+      if (isMoving) {
+        ud.phase += 0.34 * dt; const swing = Math.sin(ud.phase) * 0.85;
+        ud.legL.rotation.x = swing; ud.legR.rotation.x = -swing; ud.kneeL.rotation.x = Math.max(0, -swing * 0.85); ud.kneeR.rotation.x = Math.max(0, swing * 0.85);
+        ud.armL.rotation.x = -swing * 0.72; ud.armR.rotation.x = swing * 0.72; ud.elbowL.rotation.x = -0.62; ud.elbowR.rotation.x = -0.62;
+        ud.bodyGroup.rotation.x = 0.14; ud.bodyGroup.rotation.z = Math.sin(ud.phase) * 0.06; ud.bodyGroup.position.y = Math.abs(Math.sin(ud.phase)) * 0.16;
+        mesh.rotation.y = shortestAngle(mesh.rotation.y, Math.atan2(vx, vz)) * 0.28 + mesh.rotation.y * 0.72;
+      } else {
+        ud.legL.rotation.x *= 0.82; ud.legR.rotation.x *= 0.82; ud.kneeL.rotation.x *= 0.82; ud.kneeR.rotation.x *= 0.82;
+        ud.armL.rotation.x = THREE.MathUtils.lerp(ud.armL.rotation.x, -0.15, 0.14);
+        ud.armR.rotation.x = THREE.MathUtils.lerp(ud.armR.rotation.x, -0.15, 0.14);
+        ud.elbowL.rotation.x = THREE.MathUtils.lerp(ud.elbowL.rotation.x, -0.35, 0.14);
+        ud.elbowR.rotation.x = THREE.MathUtils.lerp(ud.elbowR.rotation.x, -0.35, 0.14);
+        ud.bodyGroup.rotation.x = THREE.MathUtils.lerp(ud.bodyGroup.rotation.x, 0, 0.18);
+        if (!ud.isGk) ud.bodyGroup.position.y = THREE.MathUtils.lerp(ud.bodyGroup.position.y, 0, 0.18);
+      }
+      if (ud.throwAnim > 0) { ud.armL.rotation.x = -2.4 * ud.throwAnim; ud.armR.rotation.x = -2.4 * ud.throwAnim; ud.bodyGroup.rotation.x = -0.25 * ud.throwAnim; ud.throwAnim = Math.max(0, ud.throwAnim - 0.03); }
+      if (ud.kick > 0) { ud.legR.rotation.x = -1.3 * ud.kick; ud.bodyGroup.rotation.x = -0.16 * ud.kick; ud.armL.rotation.z = 0.45 * ud.kick; ud.armR.rotation.z = -0.45 * ud.kick; ud.kick = Math.max(0, ud.kick - 0.09); }
+      if (ud.isRef && ud.whistleAnim > 0) { ud.armR.rotation.x = -1.55 * ud.whistleAnim; ud.armR.rotation.z = -0.75 * ud.whistleAnim; ud.whistleAnim = Math.max(0, ud.whistleAnim - 0.025); }
+      if (ud.isGk) {
+        if (ud.jumpY > 0.02) { ud.bodyGroup.position.y = THREE.MathUtils.lerp(ud.bodyGroup.position.y, ud.jumpY, 0.28); ud.jumpY *= 0.88; }
+        else ud.bodyGroup.position.y = THREE.MathUtils.lerp(ud.bodyGroup.position.y, 0, 0.22);
+        if (Math.abs(ud.dive) > 0.03) {
+          ud.bodyGroup.rotation.z = THREE.MathUtils.lerp(ud.bodyGroup.rotation.z, ud.dive * 1.35, 0.26);
+          ud.armL.rotation.z = THREE.MathUtils.lerp(ud.armL.rotation.z, 1.15, 0.26); ud.armR.rotation.z = THREE.MathUtils.lerp(ud.armR.rotation.z, -1.15, 0.26); ud.dive *= 0.91;
+        } else {
+          ud.bodyGroup.rotation.z = THREE.MathUtils.lerp(ud.bodyGroup.rotation.z, 0, 0.16);
+          ud.armL.rotation.z = THREE.MathUtils.lerp(ud.armL.rotation.z, 0, 0.16); ud.armR.rotation.z = THREE.MathUtils.lerp(ud.armR.rotation.z, 0, 0.16);
+        }
+      }
+
+      if (ud.mixer) {
+        ud.mixer.update(dt * 0.0167 * (isMoving ? Math.min(2.6, Math.max(0.8, spd * 3.0)) : 0.08));
+      }
+      if (ud.glbHolder) {
+        if (isMoving) {
+          ud.runPhase = (ud.runPhase || 0) + dt * Math.min(0.55, 0.22 + spd * 0.45);
+          const wave = Math.sin(ud.runPhase);
+          const bob = Math.abs(Math.cos(ud.runPhase)) * 0.45;
+          const kickLift = ud.kick > 0.05 ? ud.kick * 0.65 : 0;
+          ud.glbHolder.position.y = bob + kickLift;
+          ud.glbHolder.rotation.x = 0.24 + Math.abs(wave) * 0.14 - ud.kick * 0.25;
+          ud.glbHolder.rotation.z = wave * 0.22;
+          ud.glbHolder.rotation.y = wave * 0.16;
+          if (Math.random() < 0.22 * dt) spawnRunDust(mesh.position.x, mesh.position.z);
+        } else {
+          ud.glbHolder.position.y = THREE.MathUtils.lerp(ud.glbHolder.position.y, 0, 0.2);
+          ud.glbHolder.rotation.x = THREE.MathUtils.lerp(ud.glbHolder.rotation.x, 0, 0.2);
+          ud.glbHolder.rotation.z = THREE.MathUtils.lerp(ud.glbHolder.rotation.z, 0, 0.2);
+          ud.glbHolder.rotation.y = THREE.MathUtils.lerp(ud.glbHolder.rotation.y, 0, 0.2);
+        }
+      }
+    }
+
+    const rCanvas = document.getElementById('radar'), rCtx = rCanvas.getContext('2d');
+    function drawRadar() {
+      rCtx.clearRect(0, 0, rCanvas.width, rCanvas.height); rCtx.strokeStyle = 'rgba(255,255,255,0.35)'; rCtx.strokeRect(3, 3, rCanvas.width - 6, rCanvas.height - 6);
+      homeTeam.forEach((m, i) => { rCtx.fillStyle = i === ctrlIdx ? '#38bdf8' : '#60a5fa'; rCtx.beginPath(); rCtx.arc((m.position.x + pitchW/2) / pitchW * rCanvas.width, (m.position.z + pitchD/2) / pitchD * rCanvas.height, 2.5, 0, Math.PI * 2); rCtx.fill(); });
+      awayTeam.forEach(m => { rCtx.fillStyle = '#fb923c'; rCtx.beginPath(); rCtx.arc((m.position.x + pitchW/2) / pitchW * rCanvas.width, (m.position.z + pitchD/2) / pitchD * rCanvas.height, 2.5, 0, Math.PI * 2); rCtx.fill(); });
+      rCtx.fillStyle = '#f97316'; rCtx.beginPath(); rCtx.arc((referee.position.x + pitchW/2) / pitchW * rCanvas.width, (referee.position.z + pitchD/2) / pitchD * rCanvas.height, 2.0, 0, Math.PI * 2); rCtx.fill();
+      rCtx.fillStyle = '#fff'; rCtx.beginPath(); rCtx.arc((ball.position.x + pitchW/2) / pitchW * rCanvas.width, (ball.position.z + pitchD/2) / pitchD * rCanvas.height, 2.4, 0, Math.PI * 2); rCtx.fill();
+    }
+
+    function triggerGoal(scorerSide, scorerIdx = 4) {
+      if (goalPending || goalLock) return;
+      goalPending = true; glowPower = 5.2; camShake = 0.7; shotTarget = null; replayTimer = 85; stallTicks = 0;
+      const goalSide = scorerSide === 'home' ? 'right' : 'left';
+      if (goals[goalSide]) goals[goalSide].ripple = 1.0;
+      goalNetTrap = { side: goalSide };
+      const targetX = goalSide === 'right' ? GOAL_X + 2.4 : -GOAL_X - 2.4;
+      ballVel.set((targetX - ball.position.x) * 0.14, 0.04, ballVel.z * 0.25);
+
+      setTimeout(() => {
+        goalLock = true; if (scorerSide === 'home') hG++; else aG++; updateHud();
+        const clubs = LEAGUES[leagueSel.value].clubs, club = clubs[scorerSide === 'home' ? Number(homeSel.value) : Number(awaySel.value)];
+        const scorer = club?.squad?.[Math.min(scorerIdx, (club.squad?.length || 1) - 1)] || 'Oyunçu';
+        showBanner('QOL!', `${min}' · ${club?.name || ''} · ${scorer}`, false);
+        playWhistle(1760, 0.35); speak(`Qol! ${scorer}`); log(`${min}' ⚽ QOL! ${scorer}`);
+        setTimeout(() => resetKickoff(scorerSide === 'home' ? 'away' : 'home'), 1450);
+      }, 450);
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      requestAnimationFrame(loop);
+      const rawDt = (now - lastTime) / 16.67, dt = Math.max(0.25, Math.min(2.0, isFinite(rawDt) ? rawDt : 1));
+      lastTime = now;
+
+      if (bannerCooldown > 0) bannerCooldown--;
+      if (saveBannerCooldown > 0) saveBannerCooldown--;
+      if (setPieceLock > 0) setPieceLock--;
+      if (foulCooldown > 0) foulCooldown--;
+      if (setPieceCamTimer > 0) setPieceCamTimer--;
+      if (replayTimer > 0) replayTimer--;
+      if (markerTimer > 0) { markerTimer--; if (markerTimer === 0) setMarker.visible = false; }
+
+      if (playing && !goalLock) {
+        if (owner.side === 'home') stats.homeTicks++;
+        else if (owner.side === 'away') stats.awayTicks++;
+      }
+
+      if (chargingShot) {
+        shotCharge = Math.min(1.0, shotCharge + 0.022 * dt);
+        document.getElementById('powerFill').style.width = `${Math.round(shotCharge * 100)}%`;
+      }
+      const canSprint = sprinting && stamina > 3 && (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08);
+      if (canSprint) stamina = Math.max(0, stamina - 0.65 * dt);
+      else stamina = Math.min(100, stamina + 0.32 * dt);
+      document.getElementById('staminaFill').style.width = `${Math.round(stamina)}%`;
+
+      if (awayGkClearTimer > 0) {
+        awayGkClearTimer--;
+        if (awayGkClearTimer === 0 && playing && !goalPending && !goalLock) {
+          const mates = [1, 2, 3, 4].sort((a, b) => awayTeam[a].position.x - awayTeam[b].position.x);
+          ball.position.set(GOAL_X - 4.5, 0.85, awayTeam[0].position.z);
+          passTo('away', 0, mates[0] || 2, 1.56, true, true); switchToClosestHome(false);
+        }
+      }
+      if (homeGkClearTimer > 0) {
+        homeGkClearTimer--;
+        if (homeGkClearTimer === 0 && playing && !goalPending && !goalLock && owner.side === 'home' && owner.idx === 0) {
+          const mates = [1, 2, 3, 4].sort((a, b) => homeTeam[b].position.x - homeTeam[a].position.x);
+          ball.position.set(-GOAL_X + 4.5, 0.85, homeTeam[0].position.z);
+          passTo('home', 0, mates[0] || 3, 1.62, true, true);
+        }
+      }
+
+      const tSec = now * 0.004;
+      for (let i = 0; i < fanCount; i += 2) {
+        const f = fanBase[i];
+        dummy.position.set(f.x, f.y + Math.sin(tSec + f.phase) * (goalPending ? 0.95 : 0.36), f.z);
+        dummy.rotation.set(0, f.yaw, 0); dummy.updateMatrix(); fanInst.setMatrixAt(i, dummy.matrix);
+      }
+      fanInst.instanceMatrix.needsUpdate = true;
+      flags.forEach((fl, idx) => { fl.rotation.y = Math.sin(tSec * 2 + idx) * 0.35; });
+      if (glowPower > 0.05) { goalGlow.intensity = glowPower; glowPower *= 0.94; } else goalGlow.intensity = 0;
+
+      ['left', 'right'].forEach(k => {
+        const gObj = goals[k]; if (!gObj) return;
+        const sign = k === 'right' ? 1 : -1;
+        if (gObj.ripple > 0.01) { gObj.netGroup.position.x = Math.sin(now * 0.045) * gObj.ripple * 0.42 * sign; gObj.lineGlow.material.opacity = 0.24 + gObj.ripple * 0.65; gObj.ripple *= 0.93; }
+        else { gObj.netGroup.position.x = 0; gObj.lineGlow.material.opacity = 0.24; }
+      });
+
+      if (kickoffTimer > 0) kickoffTimer--;
+      if (passProtect > 0) passProtect--;
+      const ctrl = homeTeam[ctrlIdx];
+
+      const refPrev = referee.position.clone();
+      if (referee.userData.whistleAnim <= 0.1) moveToward(referee, THREE.MathUtils.clamp(ball.position.x * 0.68, -56, 56), THREE.MathUtils.clamp(ball.position.z * 0.35 - 16, -34, 34), 0.42, dt);
+      animateAthlete(referee, referee.position.x - refPrev.x, referee.position.z - refPrev.z, false, dt);
+
+      const gkHomePrev = homeTeam[0].position.clone();
+      if (!penaltyMode && kickoffTimer === 0 && ctrlIdx === 0 && (Math.abs(joyVec.x) > 0.06 || Math.abs(joyVec.y) > 0.06)) {
+        homeTeam[0].position.x = THREE.MathUtils.clamp(homeTeam[0].position.x + joyVec.x * 0.56 * dt, -GOAL_X + 1.2, -GOAL_X + 20);
+        homeTeam[0].position.z = THREE.MathUtils.clamp(homeTeam[0].position.z + joyVec.y * 0.56 * dt, -20, 20);
+        homeTeam[0].rotation.y = Math.atan2(joyVec.x, joyVec.y);
+      } else {
+        moveToward(homeTeam[0], -GOAL_X + 2.4 + Math.max(0, (35 - Math.abs(ball.position.x + GOAL_X)) * 0.08), THREE.MathUtils.clamp(ball.position.z, -6.5, 6.5), 0.36, dt);
+        homeTeam[0].rotation.y = Math.PI / 2;
+      }
+      animateAthlete(homeTeam[0], homeTeam[0].position.x - gkHomePrev.x, homeTeam[0].position.z - gkHomePrev.z, ctrlIdx === 0, dt);
+
+      if (playing && !penaltyMode && kickoffTimer === 0 && passProtect === 0 && homeGkClearTimer === 0 && !shotTarget && !goalPending && !goalLock && homeTeam[0].position.distanceTo(ball.position) < 3.4 && ball.position.x < -GOAL_X + 16) {
+        if (owner.side !== 'home' || owner.idx !== 0) { owner = { side: 'home', idx: 0 }; lastTouchSide = 'home'; ballVel.set(0, 0, 0); setControlled(0); passProtect = 20; homeGkClearTimer = 55; }
+      }
+
+      const gkAwayPrev = awayTeam[0].position.clone();
+      moveToward(awayTeam[0], GOAL_X - 2.4 - Math.max(0, (35 - Math.abs(GOAL_X - ball.position.x)) * 0.08), THREE.MathUtils.clamp(ball.position.z, -6.5, 6.5), 0.34, dt);
+      awayTeam[0].rotation.y = -Math.PI / 2;
+      animateAthlete(awayTeam[0], awayTeam[0].position.x - gkAwayPrev.x, awayTeam[0].position.z - gkAwayPrev.z, false, dt);
+
+      const tactic = tacticSel.value;
+      const shiftX = tactic === 'qc' ? 0.36 : (tactic === 'press' ? 0.40 : 0.24);
+      const homeAtk = kickoffTimer === 0 && (owner.side === 'home' || ball.position.x > 10);
+      const awayAtk = kickoffTimer === 0 && (owner.side === 'away' || ball.position.x < -10);
+      const awayPressOrder = [1, 2, 3, 4].sort((a, b) => awayTeam[a].position.distanceTo(ball.position) - awayTeam[b].position.distanceTo(ball.position));
+      const homeChasers = [1, 2, 3, 4].sort((a, b) => homeTeam[a].position.distanceTo(ball.position) - homeTeam[b].position.distanceTo(ball.position));
+      const freeBall = !owner.side && !shotTarget && !goalPending && !goalLock && kickoffTimer === 0 && awayGkClearTimer === 0 && homeGkClearTimer === 0;
+
+      if (playing && !penaltyMode && kickoffTimer === 0 && (freeBall || (shotTarget && shotTarget.kind === 'shot'))) {
+        if (ctrlIdx === 0 && ball.position.x > -GOAL_X + 20) switchToClosestHome(false);
+        else if (owner.side !== 'home' && homeChasers[0] !== ctrlIdx && homeTeam[homeChasers[0]].position.distanceTo(ball.position) + 3.5 < homeTeam[ctrlIdx].position.distanceTo(ball.position)) setControlled(homeChasers[0]);
+      }
+
+      homeTeam.forEach((m, i) => {
+        if (i === 0) return; const prev = m.position.clone();
+        if (!penaltyMode && kickoffTimer === 0 && i === ctrlIdx && (Math.abs(joyVec.x) > 0.06 || Math.abs(joyVec.y) > 0.06)) {
+          const spd = canSprint ? 1.02 : 0.74;
+          m.position.x = THREE.MathUtils.clamp(m.position.x + joyVec.x * spd * dt, -GOAL_X + 2.5, GOAL_X - 2.5);
+          m.position.z = THREE.MathUtils.clamp(m.position.z + joyVec.y * spd * dt, -halfD + 1.5, halfD - 1.5);
+          m.rotation.y = Math.atan2(joyVec.x, joyVec.y);
+        } else if (!penaltyMode && kickoffTimer === 0 && i !== ctrlIdx && setPieceLock === 0) {
+          const isPassTgt = shotTarget && shotTarget.kind === 'pass' && shotTarget.side === 'home' && shotTarget.idx === i;
+          const isChaser = freeBall && (i === homeChasers[0] || i === homeChasers[1]);
+          const base = homeAtk ? attackHome[i] : kickoffHome[i];
+          const tx = isPassTgt || isChaser ? THREE.MathUtils.clamp(ball.position.x + ballVel.x * 6, -GOAL_X + 3, GOAL_X - 3) : THREE.MathUtils.clamp(base[0] + ball.position.x * shiftX, -GOAL_X + 3, GOAL_X - 3);
+          const tz = isPassTgt || isChaser ? THREE.MathUtils.clamp(ball.position.z + ballVel.z * 6, -halfD + 2, halfD - 2) : THREE.MathUtils.clamp(base[1] + ball.position.z * 0.3, -34, 34);
+          moveToward(m, tx, tz, isPassTgt || isChaser ? 0.72 : (tactic === 'press' ? 0.56 : 0.48), dt);
+        }
+        animateAthlete(m, m.position.x - prev.x, m.position.z - prev.z, i === ctrlIdx, dt);
+        const catchR = (shotTarget && shotTarget.isGkClear) ? 4.4 : 2.95;
+        if (playing && !penaltyMode && kickoffTimer === 0 && passProtect === 0 && awayGkClearTimer === 0 && homeGkClearTimer === 0 && owner.side !== 'home' && (!shotTarget || (shotTarget.kind === 'pass' && shotTarget.side === 'home')) && !goalPending && !goalLock && m.position.distanceTo(ball.position) < catchR) {
+          owner = { side: 'home', idx: i }; lastTouchSide = 'home'; shotTarget = null; ballVel.set(0, 0, 0); setControlled(i); passProtect = 22; stallTicks = 0;
+        }
+      });
+
+      awayTeam.forEach((m, i) => {
+        if (i === 0 || penaltyMode) return; const prev = m.position.clone();
+        if (playing && kickoffTimer === 0 && owner.side === 'away' && i === owner.idx && !shotTarget) {
+          moveToward(m, THREE.MathUtils.clamp(m.position.x - 0.46, -GOAL_X + 14, GOAL_X - 4), THREE.MathUtils.clamp(ball.position.z * 0.72, -20, 20), 0.48, dt);
+          m.rotation.y = -Math.PI / 2;
+        } else if (kickoffTimer === 0 && setPieceLock === 0) {
+          const isPassTgt = shotTarget && shotTarget.kind === 'pass' && shotTarget.side === 'away' && shotTarget.idx === i;
+          const isPresser = (owner.side === 'home' || freeBall) && i === awayPressOrder[0];
+          const base = awayAtk ? attackAway[i] : kickoffAway[i];
+          const tx = isPassTgt || isPresser ? THREE.MathUtils.clamp(ball.position.x + (isPassTgt ? ballVel.x * 4 : 1.1), -GOAL_X + 3, GOAL_X - 3) : THREE.MathUtils.clamp(base[0] + ball.position.x * shiftX, -GOAL_X + 3, GOAL_X - 3);
+          const tz = isPassTgt || isPresser ? THREE.MathUtils.clamp(ball.position.z + (isPassTgt ? ballVel.z * 4 : 0), -halfD + 2, halfD - 2) : THREE.MathUtils.clamp(base[1] + ball.position.z * 0.3, -34, 34);
+          moveToward(m, tx, tz, isPresser ? (tactic === 'press' ? 0.66 : 0.60) : (freeBall ? 0.50 : 0.42), dt);
+        }
+        animateAthlete(m, m.position.x - prev.x, m.position.z - prev.z, false, dt);
+
+        const gkHoldingHome = owner.side === 'home' && owner.idx === 0;
+        const stealDist = owner.side === 'home' ? 2.55 : 1.85;
+        const stealChance = owner.side === null ? 1 : (owner.side === 'home' ? Math.min(0.35, 0.075 * dt) : 0.015);
+        if (playing && kickoffTimer === 0 && passProtect === 0 && awayGkClearTimer === 0 && homeGkClearTimer === 0 && !gkHoldingHome && owner.side !== 'away' && !shotTarget && !goalPending && !goalLock && m.position.distanceTo(ball.position) < stealDist && Math.random() < stealChance) {
+          if (owner.side === 'home' && Math.random() < 0.14) { triggerFoul('home', Math.random() < 0.25 ? 'yellow' : 'none'); return; }
+          owner = { side: 'away', idx: i }; lastTouchSide = 'away'; shotTarget = null; ballVel.set(0, 0, 0); passProtect = 26; stallTicks = 0;
+          log(`${min}' ⚔️ Rəqib topu aldı!`);
+        }
+        if (playing && kickoffTimer === 0 && passProtect === 0 && awayGkClearTimer === 0 && homeGkClearTimer === 0 && shotTarget && shotTarget.kind === 'pass' && shotTarget.side === 'home' && !shotTarget.isGkClear && shotTarget.age > 14 && m.position.distanceTo(ball.position) < 1.85 && Math.random() < 0.16) {
+          owner = { side: 'away', idx: i }; lastTouchSide = 'away'; shotTarget = null; ballVel.set(0, 0, 0); passProtect = 22; switchToClosestHome(false);
+        }
+      });
+
+      if (playing && !penaltyMode && kickoffTimer === 0 && owner.side === 'away' && !shotTarget && !goalPending && !goalLock) {
+        aiCooldown++; aiPassCooldown++;
+        const opp = awayTeam[owner.idx];
+        if (opp && opp.position.distanceTo(ball.position) < 5.0 && opp.position.x < -20 && aiCooldown > 135) {
+          aiCooldown = 0; aiPassCooldown = 0;
+          const zAim = THREE.MathUtils.clamp((Math.random() - 0.5) * 10.4, -5.4, 5.4), isHigh = Math.random() > 0.5;
+          const dir = new THREE.Vector3(-GOAL_X - ball.position.x, 0, zAim - ball.position.z).normalize();
+          opp.userData.kick = 1.2; owner = { side: null, idx: 0 }; lastTouchSide = 'away'; stats.aShots++;
+          ballVel.set(dir.x * 1.50, isHigh ? 0.30 : 0.12, dir.z * 1.50);
+          shotTarget = { kind: 'shot', side: 'away', zAim, kickerSide: 'away', kickerIdx: owner.idx };
+          triggerGkAnim(homeTeam[0], zAim, isHigh); switchToClosestHome(true); camShake = 0.35;
+        } else if (aiPassCooldown > 65) {
+          aiPassCooldown = 0;
+          const mates = [1, 2, 3, 4].filter(i => i !== owner.idx);
+          passTo('away', owner.idx, mates.sort((a, b) => awayTeam[a].position.x - awayTeam[b].position.x)[0], 1.05, Math.random() < 0.25);
+          switchToClosestHome(false);
+        }
+      }
+
+      if (shotTarget) {
+        if (shotTarget.age !== undefined) shotTarget.age++;
+        ball.position.addScaledVector(ballVel, dt);
+        ball.rotation.x += ballVel.z * 0.35 * dt; ball.rotation.z -= ballVel.x * 0.35 * dt;
+        ballVel.y -= 0.018 * dt; ballVel.multiplyScalar(Math.pow(shotTarget.isGkClear ? 0.992 : 0.985, dt));
+        if (ball.position.y <= 0.76) { ball.position.y = 0.76; ballVel.y = 0; }
+
+        if (shotTarget.kind === 'pass') {
+          const team = shotTarget.side === 'home' ? homeTeam : awayTeam;
+          const tgt = team[shotTarget.idx];
+          const catchDist = shotTarget.isGkClear ? 4.4 : 2.75;
+          if (ball.position.distanceTo(tgt.position) < catchDist) {
+            owner = { side: shotTarget.side, idx: shotTarget.idx }; if (shotTarget.side === 'home') { setControlled(shotTarget.idx); passProtect = 20; }
+            shotTarget = null; ballVel.set(0, 0, 0); stallTicks = 0;
+          } else if (shotTarget.isGkClear && shotTarget.age > 35) {
+            let bestIdx = 2, bestD = 999;
+            for (let k = 1; k <= 4; k++) { const d = team[k].position.distanceTo(ball.position); if (d < bestD) { bestD = d; bestIdx = k; } }
+            owner = { side: shotTarget.side, idx: bestIdx };
+            if (shotTarget.side === 'home') { setControlled(bestIdx); passProtect = 20; }
+            shotTarget = null; ballVel.set(0, 0, 0); stallTicks = 0;
+          } else if (ballVel.length() < 0.14 || shotTarget.age > 115) { shotTarget = null; ballVel.set(0, 0, 0); }
+        } else if (shotTarget.kind === 'shot' && !goalPending && !goalLock) {
+          if (shotTarget.side === 'home' && ball.position.x >= GOAL_X - 0.9) {
+            const gk = awayTeam[0], saved = Math.abs(gk.position.z - ball.position.z) <= 1.55;
+            if (Math.abs(ball.position.z) <= 6.6 && ball.position.y <= 5.4 && !saved) triggerGoal('home', shotTarget.kickerIdx);
+            else {
+              if (saved) { stats.aSaves++; showBanner('SEYV!', 'Rəqib qapıçısı topu tutdu', false, true); }
+              shotTarget = null; ballVel.set(0, 0, 0);
+              gk.position.set(GOAL_X - 2.6, 0, THREE.MathUtils.clamp(ball.position.z, -5.5, 5.5));
+              ball.position.set(GOAL_X - 3.8, 1.15, gk.position.z);
+              owner = { side: 'away', idx: 0 }; lastTouchSide = 'away'; awayGkClearTimer = 38;
+            }
+          } else if (shotTarget.side === 'away' && ball.position.x <= -GOAL_X + 0.9) {
+            const gk = homeTeam[0], saved = Math.abs(gk.position.z - ball.position.z) <= 1.95;
+            if (Math.abs(ball.position.z) <= 6.6 && ball.position.y <= 5.4 && !saved) triggerGoal('away', shotTarget.kickerIdx);
+            else {
+              if (saved) { stats.hSaves++; showBanner('SEYV!', 'Qapıçın topu tutdu — PAS ver', false, true); }
+              shotTarget = null; ballVel.set(0, 0, 0);
+              gk.position.set(-GOAL_X + 2.6, 0, THREE.MathUtils.clamp(ball.position.z, -5.5, 5.5));
+              ball.position.set(-GOAL_X + 3.8, 1.15, gk.position.z);
+              owner = { side: 'home', idx: 0 }; lastTouchSide = 'home'; setControlled(0); passProtect = 20; homeGkClearTimer = 55;
+            }
+          }
+        }
+        if (shotTarget && setPieceLock === 0 && !goalPending && !goalLock) {
+          if (Math.abs(ball.position.z) > halfD + 0.4) restartThrowIn(lastTouchSide === 'home' ? 'away' : 'home', ball.position.z);
+          else if (Math.abs(ball.position.x) > GOAL_X + 0.8) {
+            const cornerSide = ball.position.x > 0 ? (lastTouchSide === 'home' ? 'away' : 'home') : (lastTouchSide === 'away' ? 'home' : 'away');
+            restartCorner(cornerSide, ball.position.x, ball.position.z);
+          }
+        }
+      } else if (goalNetTrap && (goalPending || goalLock)) {
+        ball.position.addScaledVector(ballVel, dt); ballVel.y -= 0.024 * dt; ballVel.multiplyScalar(Math.pow(0.86, dt));
+        if (ball.position.y <= 0.76) { ball.position.y = 0.76; ballVel.y = Math.abs(ballVel.y) * 0.25; }
+        if (goalNetTrap.side === 'right') { ball.position.x = THREE.MathUtils.clamp(ball.position.x, GOAL_X + 0.4, GOAL_X + GOAL_DEPTH - 0.85); ball.position.z = THREE.MathUtils.clamp(ball.position.z, -GOAL_HALF_Z + 0.8, GOAL_HALF_Z - 0.8); }
+        else { ball.position.x = THREE.MathUtils.clamp(ball.position.x, -GOAL_X - GOAL_DEPTH + 0.85, -GOAL_X - 0.4); ball.position.z = THREE.MathUtils.clamp(ball.position.z, -GOAL_HALF_Z + 0.8, GOAL_HALF_Z - 0.8); }
+      } else if (owner.side && !goalPending && !goalLock && !penaltyMode) {
+        if (owner.side === 'home' && owner.idx !== ctrlIdx) setControlled(owner.idx);
+        const holder = (owner.side === 'home' ? homeTeam : awayTeam)[owner.idx] || homeTeam[ctrlIdx];
+        const distFwd = owner.side === 'home' && owner.idx === 0 ? 1.55 : 1.15;
+        const tx = THREE.MathUtils.clamp(holder.position.x + Math.sin(holder.rotation.y) * distFwd, -GOAL_X + 1.5, GOAL_X - 1.5);
+        const tz = THREE.MathUtils.clamp(holder.position.z + Math.cos(holder.rotation.y) * distFwd, -halfD + 1, halfD - 1);
+        ball.position.x += THREE.MathUtils.clamp(tx - ball.position.x, -1.45 * dt, 1.45 * dt);
+        ball.position.z += THREE.MathUtils.clamp(tz - ball.position.z, -1.45 * dt, 1.45 * dt);
+        ball.position.y = holder.userData.throwAnim > 0.2 ? 2.5 : (owner.side === 'home' && owner.idx === 0 ? 1.15 : 0.76);
+        ball.rotation.x += 0.08 * dt;
+      } else if (!goalPending && !goalLock && !penaltyMode) {
+        ball.position.addScaledVector(ballVel, dt); ballVel.multiplyScalar(Math.pow(0.94, dt));
+        if (ball.position.y <= 0.76) { ball.position.y = 0.76; ballVel.y = 0; }
+        if (setPieceLock === 0 && Math.abs(ball.position.z) > halfD + 0.4) restartThrowIn(lastTouchSide === 'home' ? 'away' : 'home', ball.position.z);
+        else if (playing && ++stallTicks > 180) { stallTicks = 0; owner = { side: lastTouchSide === 'home' ? 'away' : 'home', idx: 4 }; }
+      }
+
+      for (let i = dustPuffs.length - 1; i >= 0; i--) {
+        const p = dustPuffs[i];
+        p.userData.life -= 0.05 * dt;
+        p.scale.addScalar(0.08 * dt);
+        p.material.opacity = Math.max(0, p.userData.life * 0.55);
+        if (p.userData.life <= 0) { scene.remove(p); dustPuffs.splice(i, 1); }
+      }
+
+      trailPts.pop(); trailPts.unshift(ball.position.clone()); trailGeo.setFromPoints(trailPts);
+      ballShadow.position.set(ball.position.x, 0.06, ball.position.z);
+      ballShadow.scale.setScalar(Math.max(0.45, 1.15 - (ball.position.y - 0.76) * 0.14));
+
+      const shakeX = camShake > 0.01 ? (Math.random() - 0.5) * camShake * 2.0 : 0;
+      const shakeY = camShake > 0.01 ? (Math.random() - 0.5) * camShake * 1.4 : 0;
+      camShake *= 0.86;
+
+      if (replayTimer > 0 && goalNetTrap) {
+        const sign = goalNetTrap.side === 'right' ? 1 : -1;
+        camera.position.lerp(new THREE.Vector3(ball.position.x - sign * 22 + shakeX, 11 + shakeY, ball.position.z + 18), 0.14 * dt);
+        camera.lookAt(ball.position.x, 2.0, ball.position.z);
+      } else if (setPieceCamTimer > 0) {
+        camera.position.lerp(new THREE.Vector3(setPieceFocus.x - 14 + shakeX, 19 + shakeY, setPieceFocus.z + 28), 0.1 * dt);
+        camera.lookAt(setPieceFocus.x, 1.5, setPieceFocus.z);
+      } else if (camMode === 0) {
+        const focusX = THREE.MathUtils.clamp(ball.position.x * 0.78, -56, 56), focusZ = THREE.MathUtils.clamp(ball.position.z * 0.25, -14, 14);
+        camera.position.lerp(new THREE.Vector3(focusX + shakeX, 27 + shakeY, 64 + Math.abs(ball.position.x) * 0.14), 0.085 * dt);
+        camera.lookAt(focusX * 0.92, 2.2, focusZ);
+      } else if (camMode === 1) {
+        camera.position.lerp(new THREE.Vector3(ball.position.x * 0.4 + shakeX, 102 + shakeY, 26), 0.075 * dt);
+        camera.lookAt(ball.position.x * 0.35, 0, ball.position.z * 0.2);
+      } else {
+        camera.position.lerp(new THREE.Vector3(ctrl.position.x - 18 + shakeX, 15 + shakeY, ctrl.position.z + 25), 0.09 * dt);
+        camera.lookAt(ball.position.x * 0.55 + ctrl.position.x * 0.45, 2.0, ball.position.z * 0.35);
+      }
+
+      updateHud(); drawRadar(); renderer.render(scene, camera);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

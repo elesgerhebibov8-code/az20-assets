@@ -2329,6 +2329,34 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  let still = 0, age = 0;
+  const last = new THREE.Vector3();
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    const live = playing && !goalLock && !goalPending && !penaltyMode;
+    age = live && shotTarget?.kind === 'shot' ? age + 1 : 0;
+    if (age > 150 || (age > 10 && ballVel.length() < 0.2)) {
+      shotTarget = null;
+      ballVel.set(0, 0, 0);
+    }
+    still = live && ball.position.distanceTo(last) < 0.3 ? still + 1 : 0;
+    if (!still) last.copy(ball.position);
+    if (still > 300) {
+      still = 0;
+      let i = 1;
+      [2, 3, 4].forEach(n => { if (homeTeam[n].position.distanceTo(ball.position) < homeTeam[i].position.distanceTo(ball.position)) i = n; });
+      shotTarget = null;
+      ballVel.set(0, 0, 0);
+      kickoffTimer = 0;
+      owner = { side: 'home', idx: i };
+      lastTouchSide = 'home';
+      setControlled(i);
+      passProtect = 30;
+    }
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

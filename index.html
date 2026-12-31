@@ -2412,6 +2412,109 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  const out = document.createElement('button');
+  out.className = 'btn-gray';
+  out.textContent = 'KƏNARA';
+  out.style.touchAction = 'none';
+  out.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (owner.side !== 'home' || goalLock || goalPending || penaltyMode) return;
+    const m = homeTeam[owner.idx];
+    const dir = new THREE.Vector3(joyVec.x, 0, joyVec.y);
+    if (dir.length() < 0.2) dir.set(Math.sin(m.rotation.y), 0, Math.cos(m.rotation.y));
+    dir.normalize();
+    m.rotation.y = Math.atan2(dir.x, dir.z);
+    m.userData.kick = 1.2;
+    owner = { side: null, idx: 0 };
+    lastTouchSide = 'home';
+    kickoffTimer = 0;
+    setPieceLock = 0;
+    passProtect = 20;
+    ballVel.set(dir.x * 1.8, 0.2, dir.z * 1.8);
+    shotTarget = { kind: 'clear', side: 'home' };
+  });
+  document.querySelector('.pad-actions').appendChild(out);
+
+  const oCorner = restartCorner;
+  restartCorner = (side, x, z) => {
+    const goalKick = (side === 'away' && x > 0) || (side === 'home' && x < 0);
+    if (!goalKick) return oCorner(side, x, z);
+    const gk = (side === 'home' ? homeTeam : awayTeam)[0];
+    shotTarget = null;
+    ballVel.set(0, 0, 0);
+    ball.position.set(gk.position.x, 0.85, gk.position.z);
+    owner = { side, idx: 0 };
+    lastTouchSide = side;
+    passProtect = 30;
+    if (side === 'home') { setControlled(0); homeGkClearTimer = 55; }
+    else awayGkClearTimer = 45;
+    showBanner('QAPIÇI ZƏRBƏSİ', side === 'home' ? 'Sənin qapıçın' : 'Rəqib qapıçısı');
+  };
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    if (shotTarget?.kind === 'clear' && ballVel.length() < 0.15) shotTarget = null;
+    homeTeam.slice(1).forEach(m => {
+      const g = m.userData.glbHolder?.children[0];
+      if (g && g.rotation.x < -1 && !goalLock && !goalPending) {
+        if (awayTeam.slice(1).some(a => a.position.distanceTo(m.position) < 2.4)) triggerFoul('away', 'yellow');
+      }
+    });
+    prev(sc, cam);
+  };
+})();
+  (() => {
+  const all = homeTeam.concat(awayTeam);
+  const falls = new Map(), safe = new Map();
+  const body = m => m.userData.glbHolder?.children[0];
+  const prev = renderer.render;
+
+  renderer.render = (sc, cam) => {
+    all.forEach(s => {
+      const g = body(s);
+      if (!g || g.rotation.x > -1 || falls.has(s) || goalLock || goalPending) return;
+      const foes = homeTeam.includes(s) ? awayTeam : homeTeam;
+      foes.slice(1).forEach(m => {
+        if (falls.has(m) || safe.get(m) > 0 || !body(m) || m.position.distanceTo(s.position) > 2.6) return;
+        const push = new THREE.Vector3(Math.sin(s.rotation.y), 0, Math.cos(s.rotation.y));
+        const face = new THREE.Vector3(Math.sin(m.rotation.y), 0, Math.cos(m.rotation.y));
+        falls.set(m, { f: 0, a: 0, w: 0.03, v: 0.4, push, sign: push.dot(face) >= 0 ? 1 : -1, pos: m.position.clone(), yaw: m.rotation.y });
+        const side = homeTeam.includes(m) ? 'home' : 'away';
+        if (owner.side === side && (side === 'home' ? homeTeam : awayTeam)[owner.idx] === m) {
+          owner = { side: null, idx: 0 };
+          passProtect = 18;
+          ballVel.set(push.x * 0.6, 0.15, push.z * 0.6);
+        }
+      });
+    });
+
+    safe.forEach((v, m) => safe.set(m, v - 1));
+    falls.forEach((s, m) => {
+      const g = body(m);
+      s.f++;
+      if (m.position.distanceTo(s.pos) > 6) { s.pos.copy(m.position); s.v = 0; }
+      if (s.f < 70) {
+        s.w += 0.012 * Math.sin(s.a + 0.15);
+        s.a += s.w;
+        if (s.a > 1.5) { s.a = 1.5; s.w *= -0.25; }
+        s.pos.addScaledVector(s.push, s.v);
+        s.v *= 0.9;
+      } else {
+        s.a = Math.max(0, s.a - 0.05);
+      }
+      m.position.copy(s.pos);
+      m.rotation.y = s.yaw;
+      if (g) g.rotation.x = s.sign * s.a;
+      if (goalLock || (s.f >= 70 && s.a === 0)) {
+        if (g) g.rotation.x = 0;
+        falls.delete(m);
+        safe.set(m, 60);
+      }
+    });
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

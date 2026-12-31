@@ -2648,6 +2648,29 @@ setInterval(() => {
     undo.reverse().forEach(fn => fn());
   };
 })();
+  (() => {
+  const m = awayTeam[4];
+  const report = () => {
+    const h = m.userData.glbHolder, g = h?.children[0];
+    let head, skin;
+    h?.traverse(o => {
+      if (o.isBone && /Head$/.test(o.name)) head = o;
+      if (o.isSkinnedMesh) skin = o;
+    });
+    m.updateWorldMatrix(true, true);
+    const y = head ? head.getWorldPosition(new THREE.Vector3()).y : NaN;
+    log('OSI baş=' + y.toFixed(2) + ' əyilmə=' + g?.rotation.x.toFixed(2) +
+      ' ölçü=' + h?.scale.y.toFixed(4) + ' model=' + !!skin +
+      ' görünür=' + h?.visible + ' y=' + m.position.y.toFixed(2));
+  };
+  const oReset = resetKickoff;
+  resetKickoff = kick => {
+    oReset(kick);
+    if (goalLock) return;
+    attachGlbToAthlete(m, m.userData.kitColor, false);
+    setTimeout(report, 4000);
+  };
+})();
   </script>
 </body>
 </html>

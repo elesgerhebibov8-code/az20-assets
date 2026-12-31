@@ -62,14 +62,14 @@
     .radar { position: absolute; top: 44px; right: 10px; width: 132px; height: 56px; border-radius: 9px; border: 1px solid rgba(125,211,252,0.48); background: rgba(2,6,15,0.8); pointer-events: none; z-index: 2; }
     .stage.rotated .radar { position: fixed; top: 44px; right: 12px; z-index: 10001; }
 
-    .pad-overlay { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; pointer-events: none; }
+    .pad-overlay { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; pointer-events: none; }
     .stage.rotated .pad-overlay { position: fixed; left: 14px; right: 14px; bottom: 14px; z-index: 10001; }
     .pad-overlay.hidden { display: none; }
-    .joy-box { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
-    .joystick { position: relative; width: 94px; height: 94px; border-radius: 50%; background: radial-gradient(circle, rgba(17,36,63,0.78), rgba(2,6,15,0.9)); border: 2px solid rgba(56,189,248,0.75); touch-action: none; user-select: none; }
-    .joy-knob { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: linear-gradient(135deg, #38bdf8, #0284c7); border: 2px solid #e0f2fe; pointer-events: none; }
-    .pad-actions { display: grid; grid-template-columns: repeat(3, 72px); gap: 6px; pointer-events: auto; }
-    .pad-actions button { padding: 9px 5px; font-size: 10px; opacity: 0.96; box-shadow: 0 4px 14px rgba(0,0,0,0.5); user-select: none; touch-action: none; }
+    .joy-box { display: flex; align-items: center; gap: 6px; pointer-events: auto; flex-shrink: 0; }
+    .joystick { position: relative; width: 86px; height: 86px; border-radius: 50%; background: radial-gradient(circle, rgba(17,36,63,0.78), rgba(2,6,15,0.9)); border: 2px solid rgba(56,189,248,0.75); touch-action: none; user-select: none; }
+    .joy-knob { position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; background: linear-gradient(135deg, #38bdf8, #0284c7); border: 2px solid #e0f2fe; pointer-events: none; }
+    .pad-actions { display: grid; grid-template-columns: repeat(3, minmax(56px, 68px)); gap: 5px; pointer-events: auto; }
+    .pad-actions button { padding: 8px 4px; font-size: 9px; opacity: 0.96; box-shadow: 0 4px 14px rgba(0,0,0,0.5); user-select: none; touch-action: none; white-space: nowrap; }
 
     .banner { position: absolute; inset: 0; z-index: 4; display: none; align-items: center; justify-content: center; background: rgba(2,6,15,0.34); pointer-events: none; }
     .stage.rotated .banner { position: fixed; z-index: 10003; }
@@ -280,8 +280,7 @@
     const PLAYER_MODEL_URLS = [
       './running_man.glb',
       'https://elesgerhebibov8-code.github.io/az20-assets/running_man.glb',
-      'https://cdn.jsdelivr.net/gh/elesgerhebibov8-code/az20-assets@main/running_man.glb',
-      'https://cdn.jsdelivr.net/gh/elesgerhebibov8-code/az20-assets@main/low_poly_soccer_player%20(1).glb'
+      'https://cdn.jsdelivr.net/gh/elesgerhebibov8-code/az20-assets@main/running_man.glb'
     ];
     let sharedGlbTemplate = null;
     let sharedGlbAnimations = [];
@@ -349,14 +348,14 @@
     const mount = document.getElementById('threeMount');
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x041226);
-    scene.fog = new THREE.FogExp2(0x041226, 0.00072);
+    scene.fog = new THREE.FogExp2(0x041226, 0.00055);
 
     const camera = new THREE.PerspectiveCamera(42, mount.clientWidth / Math.max(1, mount.clientHeight), 0.1, 950);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.28;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
     mount.appendChild(renderer.domElement);
 
     function resizeRenderer() {
@@ -376,10 +375,10 @@
     window.exitRotated = () => setRotated(false);
     document.getElementById('fsBtn').addEventListener('click', () => setRotated(!stage.classList.contains('rotated')));
 
-    scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x083324, 1.65));
-    const sun = new THREE.DirectionalLight(0xfffbeb, 2.8);
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x052e16, 1.15));
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.9);
     sun.position.set(44, 82, 34); sun.castShadow = true; scene.add(sun);
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
     rimLight.position.set(-50, 35, -40); scene.add(rimLight);
     const goalGlow = new THREE.PointLight(0x38bdf8, 0, 72);
     goalGlow.position.set(0, 16, 0); scene.add(goalGlow);
@@ -393,13 +392,13 @@
     pitchTexCanvas.width = 1024; pitchTexCanvas.height = 512;
     const pt = pitchTexCanvas.getContext('2d');
     for (let i = 0; i < 20; i++) {
-      pt.fillStyle = i % 2 === 0 ? '#1eb679' : '#148e5e';
+      pt.fillStyle = i % 2 === 0 ? '#189e68' : '#117a50';
       pt.fillRect(i * (1024 / 20), 0, 1024 / 20, 512);
     }
-    pt.fillStyle = 'rgba(255,255,255,0.05)';
+    pt.fillStyle = 'rgba(255,255,255,0.04)';
     for (let y = 0; y < 512; y += 8) pt.fillRect(0, y, 1024, 2);
 
-    const pitch = new THREE.Mesh(new THREE.BoxGeometry(pitchW, 0.5, pitchD), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(pitchTexCanvas), roughness: 0.55 }));
+    const pitch = new THREE.Mesh(new THREE.BoxGeometry(pitchW, 0.5, pitchD), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(pitchTexCanvas), roughness: 0.62 }));
     pitch.position.y = -0.2; pitch.receiveShadow = true; scene.add(pitch);
 
     const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff });
@@ -437,7 +436,7 @@
       return new THREE.CanvasTexture(c);
     }
     const adTex = createAdTex('AZ20 · V44 · SABAH · QARABAĞ');
-    const adMat = new THREE.MeshStandardMaterial({ map: adTex, emissive: 0x0ea5e9, emissiveMap: adTex, emissiveIntensity: 0.78, roughness: 0.24 });
+    const adMat = new THREE.MeshStandardMaterial({ map: adTex, emissive: 0x0ea5e9, emissiveMap: adTex, emissiveIntensity: 0.55, roughness: 0.3 });
     [-1, 1].forEach(dir => {
       for (let x = -54; x <= 54; x += 28) {
         const board = new THREE.Mesh(new THREE.BoxGeometry(24, 2.4, 0.9), adMat);
@@ -446,7 +445,7 @@
       }
     });
 
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide });
     [[-92, -60], [92, -60], [-92, 60], [92, 60]].forEach(([x, z]) => {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.45, 54, 8), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.32 }));
       pole.position.set(x, 27, z);
@@ -615,38 +614,54 @@
       ud.mixer = null;
       ud.action = null;
 
-      const cloneFn = window.AZ20_SkeletonUtils?.clone;
-      const glbModel = cloneFn ? cloneFn(sharedGlbTemplate) : sharedGlbTemplate.clone(true);
-      const box = new THREE.Box3().setFromObject(glbModel);
-      const h = Math.max(0.01, box.max.y - box.min.y);
-      const s = 3.25 / h;
-      glbModel.scale.setScalar(s);
-      const scaledBox = new THREE.Box3().setFromObject(glbModel);
-      glbModel.position.y -= scaledBox.min.y;
+      try {
+        const cloneFn = window.AZ20_SkeletonUtils?.clone;
+        const glbModel = cloneFn ? cloneFn(sharedGlbTemplate) : sharedGlbTemplate.clone(true);
+        const box = new THREE.Box3().setFromObject(glbModel);
+        const h = box.max.y - box.min.y;
+        const safeH = (Number.isFinite(h) && h > 0.25 && h < 50) ? h : 1.8;
+        const s = THREE.MathUtils.clamp(3.25 / safeH, 0.35, 6.0);
+        glbModel.scale.setScalar(s);
 
-      glbModel.traverse(obj => {
-        if (obj.isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
-          if (obj.material) {
-            obj.material = obj.material.clone();
-            if (obj.material.color) obj.material.color.lerp(new THREE.Color(kitColor), 0.35);
-          }
+        const scaledBox = new THREE.Box3().setFromObject(glbModel);
+        if (Number.isFinite(scaledBox.min.y) && Math.abs(scaledBox.min.y) < 20) {
+          glbModel.position.y -= scaledBox.min.y;
         }
-      });
-      ud.bodyGroup.visible = false;
-      ud.glbHolder = glbModel;
-      root.add(glbModel);
 
-      if (sharedGlbAnimations && sharedGlbAnimations.length) {
-        const mixer = new THREE.AnimationMixer(glbModel);
-        const clip = sharedGlbAnimations.find(a => /run|sprint|walk|jog/i.test(a.name)) || sharedGlbAnimations[0];
-        const action = mixer.clipAction(clip);
-        action.setLoop(THREE.LoopRepeat, Infinity);
-        action.clampWhenFinished = false;
-        action.play();
-        ud.mixer = mixer;
-        ud.action = action;
+        const kitTint = new THREE.Color(kitColor);
+        glbModel.traverse(obj => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            obj.frustumCulled = false;
+            if (obj.material) {
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              const clonedMats = mats.map(m => {
+                const cm = m.clone();
+                if (cm.color) cm.color.lerp(kitTint, 0.25);
+                return cm;
+              });
+              obj.material = Array.isArray(obj.material) ? clonedMats : clonedMats[0];
+            }
+          }
+        });
+
+        ud.glbHolder = glbModel;
+        root.add(glbModel);
+        ud.bodyGroup.visible = false;
+
+        if (sharedGlbAnimations && sharedGlbAnimations.length) {
+          const mixer = new THREE.AnimationMixer(glbModel);
+          const clip = sharedGlbAnimations.find(a => /run|sprint|walk|jog/i.test(a.name)) || sharedGlbAnimations[0];
+          const action = mixer.clipAction(clip);
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          action.clampWhenFinished = false;
+          action.play();
+          ud.mixer = mixer;
+          ud.action = action;
+        }
+      } catch (_) {
+        ud.bodyGroup.visible = true;
       }
     }
 
@@ -894,7 +909,7 @@
     const joyEl = document.getElementById('joystick'), knobEl = document.getElementById('joyKnob');
     let joyVec = { x: 0, y: 0 }, joyActive = false, joyPointerId = null;
     function updateJoy(clientX, clientY) {
-      const rect = joyEl.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2, maxR = 32;
+      const rect = joyEl.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2, maxR = 30;
       let dx = clientX - cx, dy = clientY - cy;
       if (stage.classList.contains('rotated')) { const rx = clientY - cy, ry = -(clientX - cx); dx = rx; dy = ry; }
       const dist = Math.hypot(dx, dy);
@@ -909,7 +924,7 @@
     let ctrlIdx = 4, owner = { side: 'home', idx: 4 }, lastTouchSide = 'home', ballVel = new THREE.Vector3(), shotTarget = null, camMode = 0;
     let playing = false, penaltyMode = false, min = 0, hG = 0, aG = 0, yc = 0, rc = 0, hYc = 0, hRc = 0, aYc = 0, aRc = 0, timer = null;
     let aiCooldown = 0, aiPassCooldown = 0, goalPending = false, goalLock = false, goalNetTrap = null, replayTimer = 0;
-    let kickoffTimer = 0, passProtect = 0, glowPower = 0, bannerCooldown = 0, saveBannerCooldown = 0, camShake = 0, setPieceLock = 0, awayGkClearTimer = 0, homeGkClearTimer = 0, foulCooldown = 0, markerTimer = 0, setPieceCamTimer = 0, stallTicks = 0;
+    let kickoffTimer = 0, passProtect = 0, glowPower = 0, bannerCooldown = 0, saveBannerCooldown = 0, camShake = 0, setPieceLock = 0, awayGkClearTimer = 0, homeGkClearTimer = 0, foulCooldown = 0, markerTimer = 0, setPieceCamTimer = 0, stallTicks = 0, stealLogCooldown = 0;
     let setPieceFocus = new THREE.Vector3();
     let stamina = 100, sprinting = false, chargingShot = false, shotCharge = 0;
     const stats = { homeTicks: 0, awayTicks: 0, hShots: 0, aShots: 0, hSaves: 0, aSaves: 0 };
@@ -1251,6 +1266,7 @@
       if (foulCooldown > 0) foulCooldown--;
       if (setPieceCamTimer > 0) setPieceCamTimer--;
       if (replayTimer > 0) replayTimer--;
+      if (stealLogCooldown > 0) stealLogCooldown--;
       if (markerTimer > 0) { markerTimer--; if (markerTimer === 0) setMarker.visible = false; }
 
       if (playing && !goalLock) {
@@ -1385,7 +1401,7 @@
         if (playing && kickoffTimer === 0 && passProtect === 0 && awayGkClearTimer === 0 && homeGkClearTimer === 0 && !gkHoldingHome && owner.side !== 'away' && !shotTarget && !goalPending && !goalLock && m.position.distanceTo(ball.position) < stealDist && Math.random() < stealChance) {
           if (owner.side === 'home' && Math.random() < 0.14) { triggerFoul('home', Math.random() < 0.25 ? 'yellow' : 'none'); return; }
           owner = { side: 'away', idx: i }; lastTouchSide = 'away'; shotTarget = null; ballVel.set(0, 0, 0); passProtect = 26; stallTicks = 0;
-          log(`${min}' ⚔️ Rəqib topu aldı!`);
+          if (stealLogCooldown === 0) { stealLogCooldown = 90; log(`${min}' ⚔️ Rəqib topu aldı!`); }
         }
         if (playing && kickoffTimer === 0 && passProtect === 0 && awayGkClearTimer === 0 && homeGkClearTimer === 0 && shotTarget && shotTarget.kind === 'pass' && shotTarget.side === 'home' && !shotTarget.isGkClear && shotTarget.age > 14 && m.position.distanceTo(ball.position) < 1.85 && Math.random() < 0.16) {
           owner = { side: 'away', idx: i }; lastTouchSide = 'away'; shotTarget = null; ballVel.set(0, 0, 0); passProtect = 22; switchToClosestHome(false);
@@ -1524,4 +1540,4 @@
     requestAnimationFrame(loop);
   </script>
 </body>
-</html>   
+</html>

@@ -2357,6 +2357,61 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  let hold = null, pressing = false;
+  const give = () => { if (owner.side === 'away') hold = { idx: owner.idx, f: 0 }; };
+
+  const oPress = pressSteal;
+  pressSteal = () => {
+    if (hold) return;
+    pressing = true;
+    oPress();
+    pressing = false;
+  };
+
+  const oFoul = triggerFoul;
+  triggerFoul = (side, card) => {
+    const ok = foulCooldown === 0 && !goalPending && !goalLock;
+    oFoul(pressing ? 'away' : side, card);
+    if (ok) give();
+  };
+
+  const oThrow = restartThrowIn, oCorner = restartCorner, oPass = passTo;
+  restartThrowIn = (side, z) => { oThrow(side, z); give(); };
+  restartCorner = (side, x, z) => { oCorner(side, x, z); give(); };
+  passTo = (side, from, to, speed, through, ignore) => {
+    oPass(side, from, to, speed, through, ignore);
+    if (side === 'home' && through && !shotTarget && owner.side === 'away') give();
+  };
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    if (hold && (shotTarget?.side === 'away' || goalLock || !playing)) hold = null;
+    if (hold) {
+      hold.f++;
+      owner = { side: 'away', idx: hold.idx };
+      lastTouchSide = 'away';
+      shotTarget = null;
+      ballVel.set(0, 0, 0);
+      passProtect = 8;
+      aiPassCooldown = 0;
+      aiCooldown = 0;
+      homeTeam.slice(1).forEach(m => {
+        const d = m.position.clone().sub(ball.position).setY(0);
+        if (d.length() < 10) m.position.addScaledVector(d.lengthSq() ? d.normalize() : d.set(-1, 0, 0), 0.5);
+      });
+      if (hold.f > 130) {
+        const mates = [1, 2, 3, 4].filter(i => i !== hold.idx);
+        mates.sort((a, b) => awayTeam[a].position.x - awayTeam[b].position.x);
+        const from = hold.idx;
+        hold = null;
+        passProtect = 20;
+        passTo('away', from, mates[0], 1.3, false, true);
+      }
+    }
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

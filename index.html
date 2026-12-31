@@ -2227,6 +2227,108 @@ setInterval(() => {
     cam.quaternion.copy(cq);
   };
 })();
+  (() => {
+  const tap = (sel, fn) => {
+    const b = document.querySelector('.pad-overlay [onclick="' + sel + '"]');
+    if (!b) return;
+    b.onclick = null;
+    b.style.touchAction = 'none';
+    b.addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+  };
+  tap('passBall()', () => passBall());
+  tap('throughBall()', () => throughBall());
+  tap('pressSteal()', () => pressSteal());
+  tap('switchCtrl()', () => switchCtrl());
+
+  camera.fov = 50;
+  camera.updateProjectionMatrix();
+
+  const slides = [];
+  const slide = (m, side, idx) => {
+    if (slides.some(s => s.m === m) || goalLock || goalPending || kickoffTimer > 0) return;
+    const to = ball.position.clone().sub(m.position).setY(0);
+    const dir = to.length() < 14 ? to.normalize() : new THREE.Vector3(Math.sin(m.rotation.y), 0, Math.cos(m.rotation.y));
+    slides.push({ m, side, idx, dir, f: 0, done: false });
+  };
+  const btn = document.createElement('button');
+  btn.className = 'btn-red';
+  btn.textContent = 'GİRİŞ';
+  btn.style.touchAction = 'none';
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); slide(homeTeam[ctrlIdx], 'home', ctrlIdx); });
+  document.querySelector('.pad-actions').appendChild(btn);
+
+  const styles = {
+    'Cinahlardan hücum': [[10, 32], [10, -32], [-30, 28], [-46, -6]],
+    'Uzun ötürmələr': [[35, 18], [35, -18], [-40, 16], [-56, -6]],
+    'Qısa paslar': [[5, 10], [5, -10], [-18, 8], [-34, 0]],
+    'Fərdi driblinq': [[20, 26], [20, -26], [-20, 14], [-45, -10]]
+  };
+  let style = 'Qısa paslar', had = false;
+
+  const oPass = passTo;
+  passTo = (side, from, to, speed, through, ignore) => {
+    if (side === 'away' && from !== 0) {
+      const mates = [1, 2, 3, 4].filter(i => i !== from);
+      const p = i => awayTeam[i].position;
+      if (style === 'Cinahlardan hücum') to = mates.sort((a, b) => Math.abs(p(b).z) - Math.abs(p(a).z))[0];
+      if (style === 'Uzun ötürmələr') { to = mates.sort((a, b) => p(a).x - p(b).x)[0]; speed = 1.6; through = true; }
+      if (style === 'Qısa paslar') { to = mates.sort((a, b) => p(a).distanceTo(p(from)) - p(b).distanceTo(p(from)))[0]; through = false; }
+    }
+    oPass(side, from, to, speed, through, ignore);
+  };
+
+  let wait = 0;
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    const has = owner.side === 'away';
+    if (has && !had) {
+      const names = Object.keys(styles).filter(n => n !== style);
+      style = names[Math.floor(Math.random() * names.length)];
+      styles[style].forEach((v, i) => { attackAway[i + 1] = v; });
+      log('Rəqib: ' + style);
+    }
+    had = has || (had && !owner.side);
+    if (has && style === 'Fərdi driblinq' && awayTeam[owner.idx].position.x > -30) aiPassCooldown = 0;
+
+    homeTeam.concat(awayTeam).forEach(m => {
+      const h = m.userData.glbHolder;
+      if (h && h.userData.kit && !h.userData.small) { h.userData.small = true; h.scale.multiplyScalar(0.85); }
+    });
+
+    if (wait > 0) wait--;
+    if (!wait && owner.side === 'home' && owner.idx !== 0 && !kickoffTimer) {
+      awayTeam.forEach((m, i) => {
+        if (i && !wait && m.position.distanceTo(ball.position) < 5 && Math.random() < 0.008) { wait = 180; slide(m, 'away', i); }
+      });
+    }
+
+    for (let n = slides.length - 1; n >= 0; n--) {
+      const s = slides[n], g = s.m.userData.glbHolder?.children[0];
+      s.f++;
+      if (s.f < 22) {
+        s.m.position.addScaledVector(s.dir, 0.55);
+        s.m.rotation.y = Math.atan2(s.dir.x, s.dir.z);
+        const enemy = s.side === 'home' ? 'away' : 'home';
+        if (!s.done && !goalLock && !goalPending && owner.side !== s.side && s.m.position.distanceTo(ball.position) < 2.8) {
+          s.done = true;
+          if (owner.side === enemy && Math.random() < 0.25) {
+            triggerFoul(enemy, Math.random() < 0.4 ? 'yellow' : 'none');
+          } else {
+            owner = { side: s.side, idx: s.idx };
+            lastTouchSide = s.side;
+            shotTarget = null;
+            ballVel.set(0, 0, 0);
+            passProtect = 26;
+            if (s.side === 'home') setControlled(s.idx);
+          }
+        }
+      }
+      if (g) g.rotation.x = s.f < 30 ? -1.25 : 0;
+      if (s.f >= 30) slides.splice(n, 1);
+    }
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

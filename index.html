@@ -1545,7 +1545,6 @@ setInterval(() => {
     if (!h || h.userData.fixed) return;
     h.userData.fixed = true;
     h.scale.multiplyScalar(1);
-    h.children.forEach(c => c.rotation.y += Math.PI);
     h.traverse(o => {
       if (!o.isMesh) return;
       o.material.map = null;

@@ -1745,6 +1745,71 @@ setInterval(() => {
     undo.reverse().forEach(fn => fn());
   };
 })();
+  (() => {
+  fanInst.visible = false;
+  scene.children.forEach(o => {
+    const p = o.geometry?.parameters;
+    if (!p) return;
+    const type = o.geometry.type;
+    if (type === 'ConeGeometry' || type === 'TorusGeometry' && p.radius > 100 ||
+        type === 'CylinderGeometry' && (p.radiusTop > 100 || p.height === 54) ||
+        type === 'BoxGeometry' && p.width === 9.6) o.visible = false;
+  });
+
+  const mat = c => new THREE.MeshLambertMaterial({ color: c });
+  const concrete = mat(0x8b929c), dark = mat(0x1b2434), roofMat = mat(0xd5dae2);
+  const fascia = mat(0x1d4ed8), lamp = new THREE.MeshBasicMaterial({ color: 0xfffbe6 });
+  const bodyGeo = new THREE.BoxGeometry(0.95, 1.1, 0.6), headGeo = new THREE.SphereGeometry(0.34, 6, 5);
+  const shirts = [0x1d4ed8, 0x1d4ed8, 0xb91c1c, 0xf8fafc, 0x111827, 0xfacc15, 0x64748b];
+  const skins = [0xf1c7a3, 0xd9a47d, 0xa9714b];
+  const d = new THREE.Object3D(), col = new THREE.Color();
+
+  function stand(len, x, z, ry) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    const box = (w, h, l, m, px, py, pz) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m);
+      b.position.set(px, py, pz);
+      g.add(b);
+    };
+    const seats = [];
+    for (let r = 0; r < 18; r++) {
+      const up = r >= 10;
+      const y = 1 + r * 1.5 + (up ? 5 : 0), back = -r * 2.4;
+      box(len, 1.5, 2.4, concrete, 0, y, back);
+      for (let s = -len / 2 + 1; s < len / 2 - 1; s += 1.5) {
+        if (Math.abs(s % 24) < 1.6) continue;
+        seats.push([s, y + 1.3, back]);
+      }
+    }
+    const bodies = new THREE.InstancedMesh(bodyGeo, mat(0xffffff), seats.length);
+    const heads = new THREE.InstancedMesh(headGeo, mat(0xffffff), seats.length);
+    seats.forEach(([sx, sy, sz], i) => {
+      d.position.set(sx + Math.random() * 0.3, sy, sz);
+      d.updateMatrix();
+      bodies.setMatrixAt(i, d.matrix);
+      bodies.setColorAt(i, col.setHex(shirts[Math.floor(Math.random() * shirts.length)]));
+      d.position.y += 0.85;
+      d.updateMatrix();
+      heads.setMatrixAt(i, d.matrix);
+      heads.setColorAt(i, col.setHex(skins[i % 3]));
+    });
+    g.add(bodies, heads);
+    box(len, 2.4, 0.8, dark, 0, 0.8, 1.6);
+    box(len, 4, 0.8, fascia, 0, 18.5, -22.6);
+    box(len, 36, 1.5, dark, 0, 18, -43.5);
+    box(len, 0.8, 26, roofMat, 0, 40, -32);
+    box(len, 1.2, 1.2, dark, 0, 39.6, -19);
+    for (let s = -len / 2 + 6; s < len / 2; s += 12) box(5, 0.8, 0.8, lamp, s, 38.8, -19);
+    scene.add(g);
+  }
+
+  stand(184, 0, -56, 0);
+  stand(184, 0, 100, Math.PI);
+  stand(150, -92, 22, Math.PI / 2);
+  stand(150, 92, 22, -Math.PI / 2);
+})();
   </script>
 </body>
 </html>

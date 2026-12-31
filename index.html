@@ -2024,6 +2024,137 @@ setInterval(() => {
     cam.quaternion.copy(cq);
   };
 })();
+  (() => {
+  const rod = new THREE.BoxGeometry(1, 1, 1);
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const bar = (parent, a, b, w) => {
+    const m = new THREE.Mesh(rod, white);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.scale.set(w, w, a.distanceTo(b));
+    m.lookAt(b);
+    parent.add(m);
+  };
+  ['left', 'right'].forEach(k => {
+    const g = goals[k], s = k === 'right' ? 1 : -1;
+    g.netGroup.children.forEach(o => o.visible = false);
+    const n = g.netGroup, D = s * GOAL_DEPTH, Z = GOAL_HALF_Z, H = GOAL_H, T = 0.07;
+    for (let z = -Z; z <= Z + 0.01; z += 0.7) {
+      bar(n, V(D, 0, z), V(D, H, z), T);
+      bar(n, V(0, H, z), V(D, H, z), T);
+    }
+    for (let y = 0; y <= H + 0.01; y += 0.7) {
+      bar(n, V(D, y, -Z), V(D, y, Z), T);
+      [-Z, Z].forEach(z => bar(n, V(0, y, z), V(D, y, z), T));
+    }
+    for (let x = 0.7; x <= GOAL_DEPTH; x += 0.7) {
+      [-Z, Z].forEach(z => bar(n, V(s * x, 0, z), V(s * x, H, z), T));
+      bar(n, V(s * x, H, -Z), V(s * x, H, Z), T);
+    }
+    [-Z, Z].forEach(z => {
+      bar(g.root, V(0, H, z), V(D, H, z), 0.3);
+      bar(g.root, V(D, H, z), V(D, 0, z), 0.3);
+    });
+    bar(g.root, V(D, H, -Z), V(D, H, Z), 0.3);
+  });
+
+  const boneOf = (o, i) => {
+    const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    const w = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
+    const b = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)];
+    return o.skeleton.bones[b[w.indexOf(Math.max(...w))]].name;
+  };
+  const paint = (o, pick) => {
+    const geo = o.geometry.clone(), pos = geo.attributes.position, cols = [];
+    geo.computeBoundingBox();
+    const box = geo.boundingBox, step = (box.max.x - box.min.x) / 24;
+    for (let i = 0; i < pos.count; i++) {
+      const c = new THREE.Color(pick(boneOf(o, i), Math.floor((pos.getX(i) - box.min.x) / step)));
+      cols.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    o.geometry = geo;
+    o.material.map = null;
+    o.material.color.setHex(0xffffff);
+    o.material.vertexColors = true;
+    o.material.needsUpdate = true;
+  };
+  const skinPart = /Head|Neck|Hand|ForeArm/;
+  const outfit = (n, shirt) => skinPart.test(n) ? 0xd9a47d : /Hips|Leg|Foot|Toe/.test(n) ? 0x0a0a0a : shirt;
+
+  const dress = m => {
+    attachGlbToAthlete(m, 0xffffff, false);
+    const h = m.userData.glbHolder;
+    if (!h) return;
+    h.scale.multiply(V(0.47, 0.55, 0.47));
+    let head;
+    h.traverse(o => {
+      if (o.isSkinnedMesh) paint(o, n => outfit(n, 0xfacc15));
+      if (o.isBone && /Head$/.test(o.name)) head = o;
+    });
+    if (head) {
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(13, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x1a120c }));
+      hair.position.y = 12;
+      head.add(hair);
+    }
+    const g = new THREE.Group();
+    g.rotation.y = Math.PI;
+    g.add(...h.children);
+    h.add(g);
+  };
+
+  referee.add(referee.userData.cardMesh);
+  const lines = [1, -1].map(side => {
+    const m = createAthlete(0xfacc15, false, 0xd9a47d, true);
+    m.position.set(side * 20, 0, side * (halfD + 1.8));
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 6), white);
+    const cloth = new THREE.Mesh(new THREE.BoxGeometry(1, 0.7, 0.08), new THREE.MeshBasicMaterial({ color: 0xff3b1f }));
+    stick.position.set(1, 1.6, 0);
+    cloth.position.set(1.5, 2.35, 0);
+    const flag = new THREE.Group();
+    flag.add(stick, cloth);
+    m.add(flag);
+    return { m, side, flag };
+  });
+
+  setInterval(() => {
+    if (!sharedGlbTemplate) return;
+    [referee, ...lines.map(l => l.m)].forEach(m => { if (!m.userData.glbHolder) dress(m); });
+    homeTeam.concat(awayTeam).forEach(m => {
+      const h = m.userData.glbHolder, kit = m.userData.kitColor;
+      if (!h || !h.userData.kit || h.userData.stripe || (kit !== 0x1e40af && kit !== 0x991b1b)) return;
+      h.userData.stripe = true;
+      h.traverse(o => {
+        if (!o.isSkinnedMesh) return;
+        paint(o, (n, col) => /Spine|Shoulder/.test(n) ? (col % 2 ? kit : 0x0a0a0a)
+          : /Foot|Toe|Hips|UpLeg/.test(n) ? 0x0a0a0a : /Leg/.test(n) ? 0xf5f5f5 : outfit(n, kit));
+      });
+    });
+  }, 900);
+
+  let up = 0, flagSide = 1;
+  const oBanner = showBanner;
+  showBanner = (title, sub, alert, save) => {
+    if (title === 'OFSAYD!') { up = 180; flagSide = ball.position.x > 0 ? 1 : -1; }
+    oBanner(title, sub, alert, save);
+  };
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    lines.forEach(l => {
+      const def = (l.side > 0 ? awayTeam : homeTeam).slice(1);
+      const last = Math.max(...def.map(p => p.position.x * l.side), ball.position.x * l.side);
+      const before = l.m.position.x;
+      moveToward(l.m, l.side * THREE.MathUtils.clamp(last, 0, GOAL_X), l.m.position.z, 0.45, 1);
+      animateAthlete(l.m, l.m.position.x - before, 0, false, 1);
+      if (Math.abs(l.m.position.x - before) < 0.02) l.m.rotation.y = l.side > 0 ? Math.PI : 0;
+      l.flag.position.y = up && flagSide === l.side ? 2.2 : 0;
+    });
+    if (up) up--;
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

@@ -1544,7 +1544,7 @@ setInterval(() => {
     const h = m.userData.glbHolder;
     if (!h || h.userData.fixed) return;
     h.userData.fixed = true;
-    h.scale.multiplyScalar(1);
+    h.scale.multiplyScalar(0.55);
     h.traverse(o => {
       if (!o.isMesh) return;
       o.material.map = null;

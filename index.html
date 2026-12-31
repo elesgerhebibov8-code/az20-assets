@@ -1693,6 +1693,58 @@ setInterval(() => {
     if (t >= replay.length) replay = null;
   };
 })();
+  (() => {
+  const prev = renderer.render;
+  const gks = [{ m: homeTeam[0], side: 1, name: 'home' }, { m: awayTeam[0], side: -1, name: 'away' }];
+  const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+
+  renderer.render = (sc, cam) => {
+    const undo = [];
+    gks.forEach(k => {
+      const u = k.m.userData, h = u.glbHolder;
+      if (u.jumpY > (k.j || 0) + 0.5) { k.f = 0; k.d = u.dive; }
+      k.j = u.jumpY;
+      if (!h || k.f === undefined) return;
+      const p = ++k.f / 70;
+      if (p >= 1) { k.f = undefined; return; }
+      const e = p < 0.25 ? p / 0.25 : p < 0.7 ? 1 : (1 - p) / 0.3;
+      const d = Math.abs(k.d) > 0.15 ? Math.sign(k.d) : 0;
+
+      const pos = k.m.position.clone();
+      k.m.position.z += d * e * 2.5;
+      undo.push(() => k.m.position.copy(pos));
+
+      const bone = re => { let found; h.traverse(o => { if (o.isBone && re.test(o.name)) found = o; }); return found; };
+      const target = V().set(k.side * 0.4, 1, d).normalize();
+      const aim = (b, child) => {
+        if (!b || !child) return;
+        const old = b.quaternion.clone();
+        undo.push(() => b.quaternion.copy(old));
+        k.m.updateWorldMatrix(true, true);
+        const cur = child.getWorldPosition(V()).sub(b.getWorldPosition(V())).normalize();
+        const turn = Q().slerp(Q().setFromUnitVectors(cur, target), e);
+        const world = turn.multiply(b.getWorldQuaternion(Q()));
+        b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(world));
+      };
+      const hands = [];
+      ['Left', 'Right'].forEach(s => {
+        const arm = bone(new RegExp(s + 'Arm$')), fore = bone(new RegExp(s + 'ForeArm$')), hand = bone(new RegExp(s + 'Hand$'));
+        aim(arm, fore);
+        aim(fore, hand);
+        if (hand) hands.push(hand);
+      });
+
+      if (owner.side === k.name && owner.idx === 0 && hands.length === 2) {
+        const bp = ball.position.clone();
+        k.m.updateWorldMatrix(true, true);
+        ball.position.copy(hands[0].getWorldPosition(V()).add(hands[1].getWorldPosition(V())).multiplyScalar(0.5));
+        undo.push(() => ball.position.copy(bp));
+      }
+    });
+    prev(sc, cam);
+    undo.reverse().forEach(fn => fn());
+  };
+})();
   </script>
 </body>
 </html>

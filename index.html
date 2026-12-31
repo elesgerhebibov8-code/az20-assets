@@ -383,7 +383,7 @@
     const goalGlow = new THREE.PointLight(0x38bdf8, 0, 72);
     goalGlow.position.set(0, 16, 0); scene.add(goalGlow);
 
-    const pitchW = 156, pitchD = 96, GOAL_X = pitchW / 2 - 6;
+    const pitchW = 172, pitchD = 104, GOAL_X = pitchW / 2 - 6;
     const GOAL_HALF_Z = 7.0, GOAL_H = 5.6, GOAL_DEPTH = 5.4;
     const apron = new THREE.Mesh(new THREE.BoxGeometry(pitchW + 52, 0.35, pitchD + 52), new THREE.MeshStandardMaterial({ color: 0x0c3d2d, roughness: 0.78 }));
     apron.position.y = -0.35; scene.add(apron);

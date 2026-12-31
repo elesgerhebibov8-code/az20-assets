@@ -1539,6 +1539,21 @@
     }
     requestAnimationFrame(loop);
 PLAYER_MODEL_URLS.splice(0, 9, 'https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/models/gltf/Soldier.glb');
-</script>
+setInterval(() => {
+  homeTeam.concat(awayTeam).forEach(m => {
+    const h = m.userData.glbHolder;
+    if (!h || h.userData.fixed) return;
+    h.userData.fixed = true;
+    h.scale.multiplyScalar(0.5);
+    h.children.forEach(c => c.rotation.y += Math.PI);
+    h.traverse(o => {
+      if (!o.isMesh) return;
+      o.material.map = null;
+      o.material.color.setHex(m.userData.kitColor);
+      o.material.needsUpdate = true;
+    });
+  });
+}, 500);
+  </script>
 </body>
 </html>

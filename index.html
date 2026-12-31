@@ -1925,6 +1925,105 @@ setInterval(() => {
     undo.reverse().forEach(fn => fn());
   };
 })();
+  (() => {
+  checkOffside = (side, i) => {
+    const s = side === 'home' ? 1 : -1;
+    const t = (s > 0 ? homeTeam : awayTeam)[i];
+    const def = (s > 0 ? awayTeam : homeTeam).slice(1);
+    const last = Math.max(...def.map(m => m.position.x * s));
+    const x = t.position.x * s;
+    return x > last + 0.5 && x > ball.position.x * s && x > 0;
+  };
+
+  const makeLine = color => {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, pitchD - 10), new THREE.MeshBasicMaterial({ color }));
+    l.visible = false;
+    scene.add(l);
+    return l;
+  };
+  const red = makeLine(0xff2222), blue = makeLine(0x2266ff);
+  let off = 0;
+
+  const oPass = passTo;
+  passTo = (side, from, to, speed, through, ignore) => {
+    const us = side === 'home' ? homeTeam : awayTeam, them = side === 'home' ? awayTeam : homeTeam;
+    const isOff = through && from !== 0 && (ignore || us[from].position.distanceTo(ball.position) <= 14) && checkOffside(side, to);
+    const s = side === 'home' ? 1 : -1;
+    const ax = isOff ? us[to].position.x : 0;
+    const dx = isOff ? s * Math.max(...them.slice(1).map(m => m.position.x * s), ball.position.x * s, 0) : 0;
+    oPass(side, from, to, speed, through, ignore);
+    if (!isOff) return;
+    off = 180;
+    red.position.set(ax, 0.15, 0);
+    blue.position.set(dx, 0.15, 0);
+    red.visible = blue.visible = true;
+    bannerCooldown = 0;
+    showBanner('OFSAYD!', 'Pas anında hücumçu (qırmızı xətt) müdafiə xəttini (mavi) ' + Math.abs(ax - dx).toFixed(1) + ' m keçmişdi', true);
+    const el = document.getElementById('banner');
+    el.style.alignItems = 'flex-end';
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => { el.style.display = 'none'; el.style.alignItems = 'center'; }, 3000);
+  };
+
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const x = c.getContext('2d');
+  x.strokeStyle = '#fff';
+  x.lineWidth = 3;
+  x.strokeRect(0, 0, 32, 32);
+  const net = (w, h) => {
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(w / 0.6, h / 0.6);
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h, 28, 12),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  };
+
+  const backs = {};
+  ['left', 'right'].forEach(k => {
+    const g = goals[k], s = k === 'right' ? 1 : -1;
+    g.netGroup.children.forEach(o => o.visible = false);
+    const back = net(GOAL_HALF_Z * 2, GOAL_H);
+    back.rotation.y = Math.PI / 2;
+    back.position.set(s * GOAL_DEPTH, GOAL_H / 2, 0);
+    const top = net(GOAL_DEPTH, GOAL_HALF_Z * 2);
+    top.rotation.x = -Math.PI / 2;
+    top.position.set(s * GOAL_DEPTH / 2, GOAL_H, 0);
+    g.netGroup.add(back, top);
+    [-1, 1].forEach(z => {
+      const side = net(GOAL_DEPTH, GOAL_H);
+      side.position.set(s * GOAL_DEPTH / 2, GOAL_H / 2, z * GOAL_HALF_Z);
+      g.netGroup.add(side);
+    });
+    g.root.children.slice(0, 3).forEach(p => { p.scale.x = 1.35; p.scale.z = 1.35; });
+    backs[k] = back;
+  });
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    ['left', 'right'].forEach(k => {
+      const p = backs[k].geometry.attributes.position, r = goals[k].ripple;
+      for (let i = 0; i < p.count; i++) {
+        const dz = p.getX(i) + (k === 'right' ? ball.position.z : -ball.position.z);
+        const dy = p.getY(i) + GOAL_H / 2 - ball.position.y;
+        const push = r > 0.02 ? r * 2.2 * Math.exp(-(dz * dz + dy * dy) / 5) : 0;
+        p.setZ(i, push * (k === 'right' ? 1 : -1));
+      }
+      p.needsUpdate = true;
+    });
+    if (!off) return prev(sc, cam);
+    off--;
+    kickoffTimer = 3;
+    if (!off) red.visible = blue.visible = false;
+    const cp = cam.position.clone(), cq = cam.quaternion.clone();
+    const mid = (red.position.x + blue.position.x) / 2;
+    cam.position.set(mid, 60, 48);
+    cam.lookAt(mid, 0, 0);
+    prev(sc, cam);
+    cam.position.copy(cp);
+    cam.quaternion.copy(cq);
+  };
+})();
   </script>
 </body>
 </html>

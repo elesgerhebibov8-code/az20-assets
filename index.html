@@ -1587,6 +1587,47 @@ setInterval(() => {
     h.add(g);
   });
 }, 600);
+  setInterval(() => {
+  [[homeTeam, homeSel, [1,4,5,8,9]], [awayTeam, awaySel, [1,2,6,7,10]]].forEach(([team, sel, nums]) => {
+    const club = LEAGUES[leagueSel.value].clubs[+sel.value];
+    team.forEach((m, i) => {
+      const text = nums[i] + ' ' + club.squad[i];
+      if (m.userData.tag !== text) {
+        m.userData.tag = text;
+        if (m.userData.label) m.remove(m.userData.label);
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 64;
+        const x = c.getContext('2d');
+        x.font = '900 32px system-ui';
+        x.textAlign = 'center';
+        x.lineWidth = 7;
+        x.strokeText(text, 128, 44);
+        x.fillStyle = '#fff';
+        x.fillText(text, 128, 44);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+        s.scale.set(6, 1.5, 1);
+        s.position.y = 5;
+        m.add(s);
+        m.userData.label = s;
+      }
+      const h = m.userData.glbHolder;
+      if (!h || !h.userData.kit || h.userData.hair) return;
+      h.userData.hair = true;
+      h.scale.x *= 0.85;
+      h.scale.z *= 0.85;
+      let head;
+      h.traverse(o => { if (o.isBone && /Head$/.test(o.name)) head = o; });
+      if (!head) return;
+      const colors = [0x111111, 0x3b2314, 0x0a0a0a, 0x8a6a35, 0x24160c];
+      const hair = new THREE.Mesh(
+        new THREE.SphereGeometry(13, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.9 })
+      );
+      hair.position.y = 12;
+      head.add(hair);
+    });
+  });
+}, 700);
   </script>
 </body>
 </html>

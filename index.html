@@ -2515,6 +2515,139 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  const all = homeTeam.concat(awayTeam);
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
+
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, 512, 256);
+  x.fillStyle = '#111';
+  [[0, 128], [102, 70], [205, 140], [307, 70], [410, 140], [512, 128], [60, 205], [260, 215], [460, 210], [160, 20], [360, 20]].forEach(([px, py]) => {
+    x.beginPath();
+    for (let i = 0; i < 5; i++) x.lineTo(px + Math.cos(i * 1.256) * 27, py + Math.sin(i * 1.256) * 27);
+    x.fill();
+  });
+  ball.material.map = new THREE.CanvasTexture(c);
+  ball.material.roughness = 0.35;
+  ball.material.needsUpdate = true;
+  ball.scale.setScalar(0.85);
+  renderer.toneMappingExposure = 0.95;
+  pitch.material.color.setHex(0xbfe0aa);
+  scene.fog.density = 0.0002;
+
+  const bone = (m, n) => {
+    let f;
+    m.userData.glbHolder?.traverse(o => { if (o.isBone && o.name.endsWith(n)) f = o; });
+    return f;
+  };
+  const turn = (m, b, q, undo) => {
+    const old = b.quaternion.clone();
+    undo.push(() => b.quaternion.copy(old));
+    m.updateWorldMatrix(true, true);
+    const world = q.clone().multiply(b.getWorldQuaternion(Q()));
+    b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(world));
+  };
+  const armsUp = (m, undo) => ['Left', 'Right'].forEach(s => {
+    const chain = [bone(m, s + 'Arm'), bone(m, s + 'ForeArm'), bone(m, s + 'Hand')];
+    if (chain.some(b => !b)) return;
+    [0, 1].forEach(i => {
+      m.updateWorldMatrix(true, true);
+      const cur = chain[i + 1].getWorldPosition(V()).sub(chain[i].getWorldPosition(V())).normalize();
+      turn(m, chain[i], Q().setFromUnitVectors(cur, V(0, 1, 0)), undo);
+    });
+  });
+
+  let party = null, scorer = null;
+  const oGoal = triggerGoal;
+  triggerGoal = (side, idx = 4) => {
+    if (!goalPending && !goalLock) scorer = { side, idx };
+    oGoal(side, idx);
+  };
+  const oReset = resetKickoff;
+  resetKickoff = kick => {
+    if (!goalLock || !scorer || min === 0) { scorer = null; party = null; return oReset(kick); }
+    const s = scorer.side === 'home' ? 1 : -1;
+    const team = s > 0 ? homeTeam : awayTeam;
+    party = { f: 0, s, team, star: team[scorer.idx || 4], spot: V(s * (GOAL_X - 8), 0, halfD - 8) };
+    scorer = null;
+    setTimeout(() => {
+      if (party) party.team.forEach(m => m.position.y = 0);
+      party = null;
+      if (goalLock) oReset(kick);
+    }, 4000);
+  };
+
+  const kicks = new Map(), last = new Map(), tilt = new Map();
+  const before = ball.position.clone();
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    const undo = [];
+
+    all.forEach(m => {
+      if (!Number.isFinite(m.position.x + m.position.z)) m.position.set(0, 0, 0);
+      m.visible = true;
+      if (sharedGlbTemplate && !m.userData.glbHolder) attachGlbToAthlete(m, m.userData.kitColor, false);
+      const g = m.userData.glbHolder?.children[0];
+      if (!g) return;
+      const t = Math.abs(g.rotation.x) > 0.5 ? (tilt.get(m) || 0) + 1 : 0;
+      tilt.set(m, t);
+      if (t > 180) g.rotation.x = 0;
+    });
+
+    const move = ball.position.clone().sub(before).setY(0);
+    const d = move.length();
+    if (d > 0.01 && d < 4) ball.rotateOnWorldAxis(V(move.z, 0, -move.x).normalize(), d / 0.65);
+    before.copy(ball.position);
+
+    all.forEach(m => {
+      const k = m.userData.kick || 0;
+      if (k > (last.get(m) || 0) + 0.3) kicks.set(m, 0);
+      last.set(m, k);
+      if (!kicks.has(m)) return;
+      const f = kicks.get(m) + 1, p = f / 26;
+      kicks.set(m, f);
+      if (p >= 1) return kicks.delete(m);
+      const a = p < 0.2 ? 4 * p : p < 0.55 ? 0.8 - 6 * (p - 0.2) : -1.3 * (1 - p) / 0.45;
+      const axis = V(Math.cos(m.rotation.y), 0, -Math.sin(m.rotation.y));
+      const leg = bone(m, 'RightUpLeg'), knee = bone(m, 'RightLeg');
+      if (leg) turn(m, leg, Q().setFromAxisAngle(axis, a), undo);
+      if (knee) turn(m, knee, Q().setFromAxisAngle(axis, Math.max(0, 1 - p * 2.2)), undo);
+    });
+
+    let cp, cq;
+    if (party) {
+      party.f++;
+      kickoffTimer = 3;
+      const { team, star, spot, s } = party;
+      team.slice(1).forEach((m, i) => {
+        const to = m === star ? spot : star.position.clone().add(V(-s * 2.5, 0, (i - 1.5) * 2));
+        const way = to.clone().sub(m.position).setY(0);
+        const u = m.userData;
+        if (way.length() > 1) {
+          m.position.addScaledVector(way.normalize(), m === star ? 0.45 : 0.4);
+          m.rotation.y = Math.atan2(way.x, way.z);
+          if (u.action) u.action.paused = false;
+          u.mixer?.update(0.016);
+          m.position.y = 0;
+        } else {
+          m.position.y = Math.abs(Math.sin(party.f * 0.13 + i)) * 1.3;
+          m.rotation.y = Math.atan2(-s, -1);
+        }
+        if (party.f > 30) armsUp(m, undo);
+      });
+      cp = cam.position.clone();
+      cq = cam.quaternion.clone();
+      cam.position.set(star.position.x - s * 13, 7, star.position.z - 17);
+      cam.lookAt(star.position.x, 2, star.position.z);
+    }
+    prev(sc, cam);
+    if (cp) { cam.position.copy(cp); cam.quaternion.copy(cq); }
+    undo.reverse().forEach(fn => fn());
+  };
+})();
   </script>
 </body>
 </html>

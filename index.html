@@ -106,13 +106,16 @@
   <script type="importmap">
   {
     "imports": {
-      "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
     }
   }
   </script>
   <script type="module">
-    import { GLTFLoader } from "https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
     window.AZ20_GLTFLoader = GLTFLoader;
+    window.AZ20_SkeletonUtils = SkeletonUtils;
     window.dispatchEvent(new Event("az20:loader-ready"));
   </script>
 </head>
@@ -275,11 +278,14 @@
   <script>
     const STORAGE_KEY = 'az20_v44_prefs_v1';
     const PLAYER_MODEL_URLS = [
-      'https://cdn.jsdelivr.net/gh/elesgerhebibov8-code/az20-assets@main/low_poly_soccer_player%20(1).glb',
-      'https://github.com/elesgerhebibov8-code/az20-assets/raw/refs/heads/main/low_poly_soccer_player%20(1).glb'
+      './running_man.glb',
+      'https://elesgerhebibov8-code.github.io/az20-assets/running_man.glb',
+      'https://cdn.jsdelivr.net/gh/elesgerhebibov8-code/az20-assets@main/running_man.glb',
+      'https://cdn.jsdelivr.net/gh/elesgerhebibov8-code/az20-assets@main/low_poly_soccer_player%20(1).glb'
     ];
     let sharedGlbTemplate = null;
     let sharedGlbAnimations = [];
+    let glbHasRunClip = false;
     const glbAthletes = [];
     const dustPuffs = [];
 
@@ -607,13 +613,17 @@
       const ud = root.userData;
       if (ud.glbHolder) { root.remove(ud.glbHolder); ud.glbHolder = null; }
       ud.mixer = null;
-      const glbModel = sharedGlbTemplate.clone(true);
+      ud.action = null;
+
+      const cloneFn = window.AZ20_SkeletonUtils?.clone;
+      const glbModel = cloneFn ? cloneFn(sharedGlbTemplate) : sharedGlbTemplate.clone(true);
       const box = new THREE.Box3().setFromObject(glbModel);
       const h = Math.max(0.01, box.max.y - box.min.y);
       const s = 3.25 / h;
       glbModel.scale.setScalar(s);
       const scaledBox = new THREE.Box3().setFromObject(glbModel);
       glbModel.position.y -= scaledBox.min.y;
+
       glbModel.traverse(obj => {
         if (obj.isMesh) {
           obj.castShadow = true;
@@ -632,8 +642,11 @@
         const mixer = new THREE.AnimationMixer(glbModel);
         const clip = sharedGlbAnimations.find(a => /run|sprint|walk|jog/i.test(a.name)) || sharedGlbAnimations[0];
         const action = mixer.clipAction(clip);
+        action.setLoop(THREE.LoopRepeat, Infinity);
+        action.clampWhenFinished = false;
         action.play();
         ud.mixer = mixer;
+        ud.action = action;
       }
     }
 
@@ -701,7 +714,7 @@
       const groundDisc = new THREE.Mesh(new THREE.CircleGeometry(1.22, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42 }));
       groundDisc.rotation.x = -Math.PI / 2; groundDisc.position.y = 0.05;
       root.add(bodyGroup, marker, groundDisc);
-      root.userData = { bodyGroup, glbHolder: null, mixer: null, runPhase: Math.random() * 6, kitMat, kitColor, armL: armLObj.arm, armR: armRObj.arm, elbowL: armLObj.elbow, elbowR: armRObj.elbow, legL: L.leg, legR: R.leg, kneeL: L.knee, kneeR: R.knee, cardMesh, marker, phase: Math.random() * 6, kick: 0, throwAnim: 0, dive: 0, jumpY: 0, whistleAnim: 0, isGk, isRef };
+      root.userData = { bodyGroup, glbHolder: null, mixer: null, action: null, runPhase: Math.random() * 6, kitMat, kitColor, armL: armLObj.arm, armR: armRObj.arm, elbowL: armLObj.elbow, elbowR: armRObj.elbow, legL: L.leg, legR: R.leg, kneeL: L.knee, kneeR: R.knee, cardMesh, marker, phase: Math.random() * 6, kick: 0, throwAnim: 0, dive: 0, jumpY: 0, whistleAnim: 0, isGk, isRef };
       scene.add(root);
       glbAthletes.push(root);
       if (sharedGlbTemplate && !isRef) attachGlbToAthlete(root, kitColor, isRef);
@@ -727,8 +740,10 @@
           gltf => {
             sharedGlbTemplate = gltf.scene;
             sharedGlbAnimations = gltf.animations || [];
+            glbHasRunClip = sharedGlbAnimations.some(a => /run|sprint|walk|jog/i.test(a.name));
+            const clipNames = sharedGlbAnimations.map(a => a.name || '(adsız)').join(', ');
             glbAthletes.forEach(a => attachGlbToAthlete(a, a.userData.kitColor, a.userData.isRef));
-            log('✅ 3D futbolçu GLB modeli yükləndi!');
+            log(`✅ 3D futbolçu GLB yükləndi (${url})! Kliplər: ${clipNames || 'yoxdur'}`);
           },
           undefined,
           tryNext
@@ -1170,24 +1185,28 @@
       }
 
       if (ud.mixer) {
-        ud.mixer.update(dt * 0.0167 * (isMoving ? Math.min(2.6, Math.max(0.8, spd * 3.0)) : 0.08));
+        const mixScale = glbHasRunClip ? 1.0 : 0.45;
+        const speedMul = isMoving ? Math.min(2.4, Math.max(0.85, spd * 2.5)) : 0.0;
+        if (ud.action) ud.action.paused = !isMoving;
+        ud.mixer.update(dt * 0.0167 * mixScale * speedMul);
       }
       if (ud.glbHolder) {
         if (isMoving) {
-          ud.runPhase = (ud.runPhase || 0) + dt * Math.min(0.55, 0.22 + spd * 0.45);
+          ud.runPhase = (ud.runPhase || 0) + dt * Math.min(0.45, 0.18 + spd * 0.32);
           const wave = Math.sin(ud.runPhase);
-          const bob = Math.abs(Math.cos(ud.runPhase)) * 0.45;
-          const kickLift = ud.kick > 0.05 ? ud.kick * 0.65 : 0;
-          ud.glbHolder.position.y = bob + kickLift;
-          ud.glbHolder.rotation.x = 0.24 + Math.abs(wave) * 0.14 - ud.kick * 0.25;
-          ud.glbHolder.rotation.z = wave * 0.22;
-          ud.glbHolder.rotation.y = wave * 0.16;
-          if (Math.random() < 0.22 * dt) spawnRunDust(mesh.position.x, mesh.position.z);
+          const bobScale = glbHasRunClip ? 0.04 : 0.14;
+          const bob = Math.abs(Math.cos(ud.runPhase)) * bobScale;
+          const kickLift = ud.kick > 0.05 ? ud.kick * 0.25 : 0;
+          ud.glbHolder.position.y = Math.max(0, bob + kickLift);
+          ud.glbHolder.rotation.x = THREE.MathUtils.lerp(ud.glbHolder.rotation.x, (glbHasRunClip ? 0.06 : 0.11) - ud.kick * 0.15, 0.22);
+          ud.glbHolder.rotation.z = THREE.MathUtils.lerp(ud.glbHolder.rotation.z, wave * (glbHasRunClip ? 0.02 : 0.05), 0.22);
+          ud.glbHolder.rotation.y = THREE.MathUtils.lerp(ud.glbHolder.rotation.y, 0, 0.25);
+          if (Math.abs(wave) > 0.92 && Math.random() < 0.35 * dt) spawnRunDust(mesh.position.x, mesh.position.z);
         } else {
-          ud.glbHolder.position.y = THREE.MathUtils.lerp(ud.glbHolder.position.y, 0, 0.2);
-          ud.glbHolder.rotation.x = THREE.MathUtils.lerp(ud.glbHolder.rotation.x, 0, 0.2);
-          ud.glbHolder.rotation.z = THREE.MathUtils.lerp(ud.glbHolder.rotation.z, 0, 0.2);
-          ud.glbHolder.rotation.y = THREE.MathUtils.lerp(ud.glbHolder.rotation.y, 0, 0.2);
+          ud.glbHolder.position.y = THREE.MathUtils.lerp(ud.glbHolder.position.y, 0, 0.22);
+          ud.glbHolder.rotation.x = THREE.MathUtils.lerp(ud.glbHolder.rotation.x, 0, 0.22);
+          ud.glbHolder.rotation.z = THREE.MathUtils.lerp(ud.glbHolder.rotation.z, 0, 0.22);
+          ud.glbHolder.rotation.y = THREE.MathUtils.lerp(ud.glbHolder.rotation.y, 0, 0.22);
         }
       }
     }
@@ -1505,4 +1524,4 @@
     requestAnimationFrame(loop);
   </script>
 </body>
-</html>
+</html>   

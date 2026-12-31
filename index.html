@@ -1538,16 +1538,7 @@
       updateHud(); drawRadar(); renderer.render(scene, camera);
     }
     requestAnimationFrame(loop);
-PLAYER_MODEL_URLS.splice(0, 9, 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Soldier.glb');
-setInterval(() => {
-  homeTeam.concat(awayTeam).forEach(m => {
-    const h = m.userData.glbHolder;
-    if (h && !h.userData.flip) {
-      h.userData.flip = true;
-      h.children.forEach(c => c.rotation.y += Math.PI);
-    }
-  });
-}, 500);
+PLAYER_MODEL_URLS.splice(0, 9, 'https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/models/gltf/Soldier.glb');
 </script>
 </body>
 </html>

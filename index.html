@@ -2155,6 +2155,78 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  ['left', 'right'].forEach(k => goals[k].root.scale.set(1, 1.25, 1.25));
+
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const x = c.getContext('2d');
+  x.font = '900 36px system-ui';
+  x.textAlign = 'center';
+  x.lineWidth = 7;
+  x.strokeText('HAKİM', 128, 44);
+  x.fillStyle = '#ff5cb8';
+  x.fillText('HAKİM', 128, 44);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  tag.scale.set(6, 1.5, 1);
+  tag.position.y = 5;
+  referee.add(tag);
+
+  const pink = new THREE.Color(0xff2fa0);
+  setInterval(() => {
+    const h = referee.userData.glbHolder;
+    if (!h || h.userData.pink) return;
+    h.userData.pink = true;
+    h.traverse(o => {
+      const a = o.isSkinnedMesh && o.geometry.attributes.color;
+      if (!a) return;
+      for (let i = 0; i < a.count; i++) {
+        if (a.getX(i) > 0.9 && a.getZ(i) < 0.05) a.setXYZ(i, pink.r, pink.g, pink.b);
+      }
+      a.needsUpdate = true;
+    });
+  }, 1000);
+
+  let fk = null;
+  const oFoul = triggerFoul;
+  triggerFoul = (side, card) => {
+    const ok = foulCooldown === 0 && !goalPending && !goalLock;
+    oFoul(side, card);
+    if (!ok) return;
+    const gx = side === 'home' ? GOAL_X : -GOAL_X;
+    const spot = ball.position.clone();
+    const dir = new THREE.Vector3(gx - spot.x, 0, -spot.z).normalize();
+    fk = { side, spot, dir, f: 0, hit: 0 };
+  };
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    if (!fk) return prev(sc, cam);
+    const e = fk;
+    e.f++;
+    if (!e.hit && ball.position.distanceTo(e.spot) > 3) {
+      e.hit = e.f;
+      if (shotTarget?.kind === 'shot') ballVel.y = 0.4;
+    }
+    if (!e.hit) {
+      const m = (e.side === 'home' ? homeTeam : awayTeam)[4];
+      if (e.f < 90) kickoffTimer = 3;
+      if (e.f < 240 && owner.side === e.side) passProtect = 10;
+      m.rotation.y = Math.atan2(e.dir.x, e.dir.z);
+    }
+    if ((e.hit && e.f - e.hit > 70) || e.f > 420 || goalLock) {
+      fk = null;
+      return prev(sc, cam);
+    }
+    const cp = cam.position.clone(), cq = cam.quaternion.clone();
+    const from = e.hit ? ball.position : e.spot;
+    cam.position.set(from.x - e.dir.x * 15, 7.5, from.z - e.dir.z * 15);
+    cam.lookAt(from.x + e.dir.x * 12, 1.5, from.z + e.dir.z * 12);
+    prev(sc, cam);
+    cam.position.copy(cp);
+    cam.quaternion.copy(cq);
+  };
+})();
   </script>
 </body>
 </html>

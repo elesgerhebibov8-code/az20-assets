@@ -1553,6 +1553,40 @@ setInterval(() => {
     });
   });
 }, 500);
+  setInterval(() => {
+  homeTeam.concat(awayTeam).forEach(m => {
+    const h = m.userData.glbHolder;
+    if (!h || !h.userData.fixed || h.userData.kit) return;
+    h.userData.kit = true;
+    h.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      const geo = o.geometry.clone();
+      const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+      const cols = [];
+      for (let i = 0; i < si.count; i++) {
+        const w = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
+        const b = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)];
+        const n = o.skeleton.bones[b[w.indexOf(Math.max(...w))]].name;
+        let hex = m.userData.kitColor;
+        if (/Head|Neck|Hand|ForeArm/.test(n)) hex = 0xd9a47d;
+        else if (/Hips|UpLeg/.test(n)) hex = 0x111111;
+        else if (/Foot|Toe/.test(n)) hex = 0x050505;
+        else if (/Leg/.test(n)) hex = 0xf5f5f5;
+        const c = new THREE.Color(hex);
+        cols.push(c.r, c.g, c.b);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      o.geometry = geo;
+      o.material.color.setHex(0xffffff);
+      o.material.vertexColors = true;
+      o.material.needsUpdate = true;
+    });
+    const g = new THREE.Group();
+    g.rotation.y = Math.PI;
+    g.add(...h.children);
+    h.add(g);
+  });
+}, 600);
   </script>
 </body>
 </html>

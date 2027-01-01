@@ -2809,6 +2809,97 @@ setInterval(() => {
     undo.reverse().forEach(fn => fn());
   };
 })();
+  (() => {
+  const old = document.querySelector('.pad-actions');
+  const slideBtn = [...old.querySelectorAll('button')].find(b => b.textContent === 'GİRİŞ');
+  old.style.display = 'none';
+  document.getElementById('statsBtn').style.display = 'none';
+
+  const pad = document.createElement('div');
+  pad.style.cssText = 'position:relative;width:182px;height:150px;flex-shrink:0;pointer-events:none';
+  padOverlay.appendChild(pad);
+
+  const button = (label, icon, size, right, bottom, color, down, up) => {
+    const b = document.createElement('button');
+    b.innerHTML = '<div style="font-size:' + size / 3.2 + 'px;line-height:1">' + icon + '</div><div>' + label + '</div>';
+    b.style.cssText = 'position:absolute;padding:0;border-radius:50%;pointer-events:auto;touch-action:none;user-select:none;' +
+      'color:#fff;font-size:9px;font-weight:900;backdrop-filter:blur(6px);transition:transform .08s;' +
+      'width:' + size + 'px;height:' + size + 'px;right:' + right + 'px;bottom:' + bottom + 'px;' +
+      'background:radial-gradient(circle at 35% 25%,' + color + 'ee,#020617cc 85%);' +
+      'border:2px solid ' + color + ';box-shadow:0 0 12px ' + color + '88';
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      b.setPointerCapture(e.pointerId);
+      b.style.transform = 'scale(0.88)';
+      down();
+    });
+    const end = () => { b.style.transform = ''; if (up) up(); };
+    b.addEventListener('pointerup', end);
+    b.addEventListener('pointercancel', end);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    pad.appendChild(b);
+  };
+
+  const pass = through => {
+    if (owner.side !== 'home' || goalLock || goalPending) return;
+    const from = owner.idx;
+    if (from === 0) return window.passBall();
+    const me = homeTeam[from].position;
+    const joy = new THREE.Vector3(joyVec.x, 0, joyVec.y);
+    const score = i => {
+      const way = homeTeam[i].position.clone().sub(me);
+      const dist = way.length();
+      if (joy.length() > 0.3) return way.normalize().dot(joy.clone().normalize()) - dist * 0.002;
+      return through ? way.x : way.x * 0.01 - dist * 0.02;
+    };
+    const best = [1, 2, 3, 4].filter(i => i !== from).sort((a, b) => score(b) - score(a))[0];
+    passTo('home', from, best, through ? 1.5 : 1.32, through);
+  };
+
+  button('ZƏRBƏ', '⚽', 72, 0, 18, '#f59e0b',
+    () => { if (owner.side === 'home') { chargingShot = true; shotCharge = 0.22; } },
+    () => finishShotCharge());
+  button('PAS', '➤', 58, 78, 0, '#0ea5e9', () => pass(false));
+  button('ARA PAS', '⤴', 52, 128, 54, '#8b5cf6', () => pass(true));
+  button('SPRINT', '⚡', 52, 6, 96, '#10b981', () => { sprinting = true; }, () => { sprinting = false; });
+  button('GİRİŞ', '🦵', 48, 68, 66, '#ef4444',
+    () => slideBtn?.dispatchEvent(new PointerEvent('pointerdown')));
+
+  let corner = null, edge = 0;
+  const oBanner = showBanner;
+  showBanner = (title, sub, alert, save) => {
+    if (title === 'SEYV!' && sub.startsWith('Rəqib') && Math.random() < 0.35) corner = ball.position.z || 1;
+    oBanner(title, sub, alert, save);
+  };
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    if (corner !== null) {
+      awayGkClearTimer = 0;
+      bannerCooldown = 0;
+      restartCorner('home', 1, corner);
+      corner = null;
+    }
+    const live = playing && !goalLock && !goalPending && !penaltyMode && !kickoffTimer && !setPieceLock;
+    let leaving = false;
+    if (live && owner.side === 'home' && owner.idx !== 0) {
+      const p = homeTeam[owner.idx].position;
+      const overSide = Math.abs(p.z) > halfD - 2.2 && joyVec.y * Math.sign(p.z) > 0.55;
+      const overEnd = Math.abs(p.x) > GOAL_X - 3.5 && joyVec.x * Math.sign(p.x) > 0.55 && Math.abs(p.z) > 12;
+      leaving = overSide || overEnd;
+      if (leaving && ++edge > 14) {
+        const dir = new THREE.Vector3(joyVec.x, 0, joyVec.y).normalize();
+        owner = { side: null, idx: 0 };
+        lastTouchSide = 'home';
+        passProtect = 20;
+        ballVel.set(dir.x * 1.3, 0.15, dir.z * 1.3);
+        shotTarget = { kind: 'clear', side: 'home' };
+      }
+    }
+    if (!leaving) edge = 0;
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

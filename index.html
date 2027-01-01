@@ -3719,6 +3719,140 @@ setInterval(() => {
     if (real) ball.position.copy(real);
   };
 })();
+  (() => {
+  const forms = {
+    '3-3-1': { k: [[-46,-22],[-46,22],[-22,0],[-2.8,0],[-50,0],[-18,-28],[-18,28]], a: [[-22,-24],[-22,24],[14,0],[50,0],[-34,0],[28,-30],[28,30]], c: [[25,68],[75,68],[50,46],[50,16],[50,70],[15,38],[85,38]] },
+    '3-2-2': { k: [[-46,-22],[-46,22],[-24,-12],[-2.8,0],[-50,0],[-24,12],[-6,18]], a: [[-22,-24],[-22,24],[8,-14],[50,-6],[-34,0],[8,14],[44,18]], c: [[20,68],[80,68],[32,44],[35,17],[50,70],[68,44],[65,17]] },
+    '2-4-1': { k: [[-46,-16],[-46,16],[-24,9],[-2.8,0],[-24,-9],[-18,-30],[-18,30]], a: [[-28,-16],[-28,16],[12,10],[50,0],[4,-10],[30,-32],[30,32]], c: [[32,68],[68,68],[62,45],[50,16],[38,45],[13,33],[87,33]] }
+  };
+  let form = '3-3-1', out = null;
+  const extra = ['Həsənov', 'Kərimov', 'Nəbiyev'];
+  Object.values(LEAGUES).forEach(l => l.clubs.forEach(c => extra.forEach(n => { if (c.squad.length < 8) c.squad.push(n); })));
+  const setPositions = () => forms[form].k.forEach((k, i) => {
+    const a = forms[form].a[i];
+    kickoffHome[i + 1] = k; attackHome[i + 1] = a;
+    kickoffAway[i + 1] = i === 3 ? [5.5, 0] : [-k[0], -k[1]];
+    attackAway[i + 1] = [-a[0], -a[1]];
+  });
+  setPositions();
+
+  [CanvasRenderingContext2D.prototype].forEach(p => ['fillText', 'strokeText'].forEach(fn => {
+    const old = p[fn];
+    p[fn] = function (t, ...r) { return old.call(this, String(t).replace(/^undefined /, ''), ...r); };
+  }));
+  [homeTeam, awayTeam].forEach((team, n) => [5, 6, 7].forEach(i => {
+    const m = createAthlete(n ? 0x0f172a : 0x2563eb, false, skins[i % 5], false, false, i + 7);
+    const p = (n ? kickoffAway : kickoffHome)[i];
+    m.position.set(p[0], 0, p[1]);
+    team.push(m);
+  }));
+  applyTeams();
+
+  setControlled = idx => {
+    ctrlIdx = Math.max(0, Math.min(7, idx));
+    document.getElementById('possTxt').textContent = 'Kontrol: #' + (ctrlIdx + 1);
+  };
+  const closest = (from, skip) => {
+    let best = 4, d = 1e9;
+    for (let i = from; i < 8; i++) {
+      const x = homeTeam[i].position.distanceTo(ball.position);
+      if (i !== skip && x < d) { d = x; best = i; }
+    }
+    setControlled(best);
+  };
+  switchToClosestHome = gk => closest(gk ? 0 : 1);
+  window.switchCtrl = () => closest(0, ctrlIdx);
+
+  const pick = from => {
+    const me = homeTeam[from].position, joy = new THREE.Vector3(joyVec.x, 0, joyVec.y);
+    const score = i => {
+      const way = homeTeam[i].position.clone().sub(me), d = way.length();
+      return joy.length() > 0.3 ? way.normalize().dot(joy.clone().normalize()) - d * 0.002 : way.x * 0.01 - d * 0.02;
+    };
+    return [1, 2, 3, 4, 5, 6, 7].filter(i => i !== from).sort((a, b) => score(b) - score(a))[0];
+  };
+  const oPass = passTo;
+  passTo = (side, from, to, speed, through, ignore) => {
+    if (side === 'home' && from !== 0) to = pick(from);
+    else if (side === 'away' && Math.random() < 0.4) to = [5, 6, 7].filter(i => i !== from)[Math.floor(Math.random() * 2)];
+    oPass(side, from, to, speed, through, ignore);
+  };
+  const oReset = resetKickoff;
+  resetKickoff = kick => { setPositions(); oReset(kick); };
+
+  const box = [...stage.children].find(e => e.style.zIndex === '10008');
+  const hex = n => '#' + n.toString(16).padStart(6, '0');
+  const card = (name, num, ovr, color, attr, on, style) => '<button ' + attr + ' style="' + style + 'width:66px;padding:2px;border-radius:9px;color:#fff;font:900 8px system-ui;' +
+    'background:linear-gradient(160deg,' + color + ',#020617 75%);border:2px solid ' + (on ? '#fde047' : '#38bdf8') + ';box-shadow:0 0 9px #0ea5e988">' +
+    '<div style="display:flex;justify-content:space-between;font-size:11px"><b style="color:#fde047">' + ovr + '</b><b>' + num + '</b></div>' +
+    '<div style="white-space:nowrap;overflow:hidden">' + name + '</div></button>';
+  const nums = [1, 4, 5, 8, 9, 12, 13, 14];
+  const club = () => LEAGUES[leagueSel.value].clubs[+homeSel.value];
+
+  const pitchCards = () => {
+    const c = club(), field = box.children[1];
+    field.innerHTML = [[50, 89], ...forms[form].c].map(([x, y], i) => card(c.squad[i], nums[i], c.ovr + (i % 4) - 1, hex(i ? c.kit : c.gk),
+      'data-p="' + i + '"', out === i, 'position:absolute;left:' + x + '%;top:' + y + '%;transform:translate(-50%,-50%);')).join('');
+    field.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.p;
+      if (!i) return;
+      if (out === null || out === 0) out = i;
+      else { [c.squad[out], c.squad[i]] = [c.squad[i], c.squad[out]]; out = null; savePrefs(); }
+      pitchCards();
+    });
+  };
+
+  const bench = () => {
+    const c = club(), list = c.bench || (c.bench = ['Rəşidov', 'Quliyev', 'Vəliyev', 'Babayev']);
+    box.querySelector('[data-bench]')?.remove();
+    const p = document.createElement('div');
+    p.dataset.bench = '1';
+    p.style.cssText = 'position:absolute;inset:6px;z-index:3;overflow:auto;padding:8px;border-radius:12px;background:#020617f7;border:1px solid #38bdf8';
+    const row = (title, html) => '<div style="margin:4px">' + title + '</div><div style="display:flex;flex-wrap:wrap;gap:5px">' + html + '</div>';
+    p.innerHTML = row('Çıxan oyunçu', c.squad.slice(0, 8).map((n, i) => card(n, nums[i], c.ovr + (i % 4) - 1, hex(c.kit), 'data-o="' + i + '"', out === i, '')).join('')) +
+      row('Ehtiyatlar (ilk kart qapıçıdır)', list.map((n, i) => card(n, 20 + i, c.ovr - 4, '#475569', 'data-n="' + i + '"', false, '')).join('')) +
+      '<button data-x style="margin-top:8px;padding:9px 22px;border:0;border-radius:10px;background:#38bdf8;font-weight:900">Hazır</button>';
+    box.appendChild(p);
+    p.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { out = +b.dataset.o; bench(); });
+    p.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.n;
+      if (out === null || (out === 0) !== (i === 0)) return;
+      [c.squad[out], list[i]] = [list[i], c.squad[out]];
+      out = null;
+      savePrefs();
+      bench();
+    });
+    p.querySelector('[data-x]').onclick = () => { out = null; p.remove(); pitchCards(); };
+  };
+
+  new MutationObserver(() => {
+    const old = box.querySelector('[data-form]');
+    if (!old || box.querySelector('[data-form8]')) return;
+    const s = old.cloneNode(false);
+    delete s.dataset.form;
+    s.dataset.form8 = '1';
+    s.innerHTML = Object.keys(forms).map(f => '<option>' + f + '</option>').join('');
+    s.value = form;
+    s.onchange = () => { form = s.value; setPositions(); pitchCards(); };
+    old.style.display = 'none';
+    old.after(s);
+    const sub = box.querySelector('[data-subs]');
+    if (sub) sub.onclick = () => { out = null; bench(); };
+    out = null;
+    pitchCards();
+  }).observe(box, { childList: true });
+
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.2, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false }));
+  ring.rotation.x = -Math.PI / 2;
+  scene.children.forEach(o => { if (o.geometry?.parameters?.innerRadius === 1.7) o.material.visible = false; });
+  scene.add(ring);
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    ring.visible = playing && !penaltyMode && !goalLock && owner.side === 'home' && owner.idx !== 0;
+    if (ring.visible) ring.position.copy(homeTeam[pick(owner.idx)].position).setY(0.25);
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

@@ -3958,6 +3958,119 @@ setInterval(() => {
   new MutationObserver(decorate).observe(box, { childList: true, subtree: true });
   place();
 })();
+  (() => {
+  const S = {};
+  const reset = () => ['pass', 'good', 'foul', 'off', 'corner', 'free', 'cut', 'tackle'].forEach(k => S[k] = { home: 0, away: 0 });
+  reset();
+  const other = s => s === 'home' ? 'away' : 'home';
+  let pending = null, lastSide = null, ticks = 0, offTime = 0;
+
+  const oPass = passTo;
+  passTo = (side, ...r) => {
+    const old = shotTarget;
+    oPass(side, ...r);
+    if (shotTarget !== old && shotTarget?.kind === 'pass') { S.pass[side]++; pending = side; }
+  };
+  const oFoul = triggerFoul;
+  triggerFoul = (side, card) => {
+    const before = foulCooldown;
+    oFoul(side, card);
+    if (before === 0 && foulCooldown > 0) {
+      const victim = owner.side || side;
+      S.foul[other(victim)]++;
+      if (!penaltyMode) S.free[victim]++;
+      pending = null;
+      lastSide = victim;
+    }
+  };
+  const oCorner = restartCorner;
+  restartCorner = (side, x, z) => {
+    if (!((side === 'away' && x > 0) || (side === 'home' && x < 0))) S.corner[side]++;
+    pending = null;
+    lastSide = side;
+    oCorner(side, x, z);
+  };
+  const oBanner = showBanner;
+  showBanner = (title, ...r) => {
+    if (title === 'OFSAYD!' && owner.side && performance.now() - offTime > 2000) {
+      offTime = performance.now();
+      S.off[other(owner.side)]++;
+      pending = null;
+      lastSide = owner.side;
+    }
+    oBanner(title, ...r);
+  };
+
+  const box = document.createElement('div');
+  box.style.cssText = 'position:absolute;inset:0;z-index:10009;display:none;flex-direction:column;overflow:auto;color:#fff;' +
+    'font:800 11px system-ui;background:linear-gradient(135deg,#020617 25%,#0e7490 25% 32%,#020617 32% 68%,#0e7490 68% 75%,#020617 75%)';
+  stage.appendChild(box);
+
+  const show = () => {
+    const clubs = LEAGUES[leagueSel.value].clubs, h = clubs[+homeSel.value], a = clubs[+awaySel.value];
+    const total = stats.homeTicks + stats.awayTicks;
+    const poss = total ? Math.round(stats.homeTicks * 100 / total) : 50;
+    const rows = [
+      ['Topa sahiblik', poss + '%', (100 - poss) + '%'],
+      ['Zərbələr', stats.hShots, stats.aShots],
+      ['Çərçivəyə zərbə', hG + stats.aSaves, aG + stats.hSaves],
+      ['Qayda pozuntusu', S.foul.home, S.foul.away],
+      ['Ofsayd', S.off.home, S.off.away],
+      ['Korner', S.corner.home, S.corner.away],
+      ['Cərimə zərbəsi', S.free.home, S.free.away],
+      ['Paslar', S.pass.home, S.pass.away],
+      ['Dəqiq pas', S.good.home, S.good.away],
+      ['Pas kəsmə', S.cut.home, S.cut.away],
+      ['Top alma', S.tackle.home, S.tackle.away],
+      ['Qurtarış', stats.hSaves, stats.aSaves]
+    ];
+    const badge = c => '<div style="width:54px;height:60px;display:flex;align-items:center;justify-content:center;font:950 15px system-ui;border:2px solid #fff;' +
+      'border-radius:8px 8px 28px 28px;text-shadow:0 1px 3px #000;background:#' + c.kit.toString(16).padStart(6, '0') + '">' + c.short.slice(0, 3) + '</div>';
+    const goal = n => '<span style="background:#22d3ee;color:#020617;border-radius:6px;padding:2px 10px;font-size:18px">' + n + '</span>';
+    box.innerHTML =
+      '<div style="display:flex;justify-content:center;align-items:center;gap:10px;padding:8px;background:#0f172a;font-size:15px">' +
+      '<span style="flex:1;text-align:right">' + h.name + '</span>' + goal(hG) + '<b style="color:#22d3ee">AZ20</b>' + goal(aG) +
+      '<span style="flex:1">' + a.name + '</span></div>' +
+      '<div style="text-align:center;background:#22d3ee;color:#020617;padding:2px">' + (min >= 90 ? 'Oyun bitdi' : min + '′') + '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-around;flex:1">' + badge(h) +
+      '<div style="width:56%;background:#020617ee">' + rows.map(([name, x, y]) =>
+        '<div style="display:flex;justify-content:space-between;padding:3px 14px;border-bottom:1px solid #22d3ee55">' +
+        '<b style="width:44px">' + x + '</b><span style="color:#a5f3fc">' + name + '</span><b style="width:44px;text-align:right">' + y + '</b></div>').join('') +
+      '</div>' + badge(a) + '</div>' +
+      '<button data-next style="align-self:flex-end;margin:8px;padding:10px 42px;border:0;border-radius:9px;color:#fff;font:900 14px system-ui;' +
+      'background:linear-gradient(90deg,#2563eb,#06b6d4)">İLƏRİ ›</button>';
+    box.querySelector('[data-next]').onclick = () => {
+      box.style.display = 'none';
+      padOverlay.classList.remove('hidden');
+      if (min >= 90) setLobbyOpen(true);
+    };
+  };
+
+  window.toggleStats = open => {
+    box.style.display = open ? 'flex' : 'none';
+    padOverlay.classList.toggle('hidden', open);
+    if (open) show();
+  };
+  const btn = document.getElementById('statsBtn');
+  btn.style.display = '';
+  btn.addEventListener('click', e => { e.stopImmediatePropagation(); window.toggleStats(box.style.display === 'none'); }, true);
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    const total = stats.homeTicks + stats.awayTicks;
+    if (total < ticks) { reset(); pending = lastSide = null; }
+    ticks = total;
+    const side = owner.side;
+    if (side) {
+      if (pending) {
+        if (side === pending) S.good[side]++; else S.cut[side]++;
+        pending = null;
+      } else if (lastSide && side !== lastSide && playing && !kickoffTimer && !setPieceLock) S.tackle[side]++;
+      lastSide = side;
+    }
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

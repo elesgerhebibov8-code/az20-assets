@@ -3297,6 +3297,192 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  const teamOf = s => s === 'home' ? homeTeam : awayTeam;
+  document.getElementById('penBtn').style.display = 'none';
+  document.querySelectorAll('.rot-controls button').forEach(b => { if (b.textContent.includes('Pen')) b.style.display = 'none'; });
+
+  let pen = null, pressing = false, restartAt = 0;
+
+  const pick = from => {
+    const me = homeTeam[from].position;
+    const joy = new THREE.Vector3(joyVec.x, 0, joyVec.y);
+    const score = i => {
+      const way = homeTeam[i].position.clone().sub(me), d = way.length();
+      return joy.length() > 0.3 ? way.normalize().dot(joy.clone().normalize()) - d * 0.002 : way.x * 0.01 - d * 0.02;
+    };
+    return [1, 2, 3, 4].filter(i => i !== from).sort((a, b) => score(b) - score(a))[0];
+  };
+
+  const startPen = (side, card) => {
+    const s = side === 'home' ? 1 : -1;
+    pen = { side, s, f: 0, run: 0, fly: 0, spot: new THREE.Vector3(s * (GOAL_X - 15), 0.76, 0) };
+    foulCooldown = 240;
+    penaltyMode = true;
+    shotTarget = null;
+    chargingShot = false;
+    ballVel.set(0, 0, 0);
+    ball.position.copy(pen.spot);
+    owner = { side, idx: 4 };
+    lastTouchSide = side;
+    if (side === 'home') setControlled(4);
+    if (card !== 'none') { yc++; if (side === 'home') aYc++; else hYc++; updateCardsHud(); showRefCard(0xfacc15); }
+    let n = 0;
+    homeTeam.concat(awayTeam).forEach(m => {
+      if (m === teamOf(side)[4] || m === homeTeam[0] || m === awayTeam[0]) return;
+      m.position.set(s * (GOAL_X - 25 - (n % 2) * 3), 0, (n - 2.5) * 6);
+      n++;
+    });
+    referee.position.set(s * (GOAL_X - 17), 0, -8);
+    referee.userData.whistleAnim = 1;
+    playWhistle(2700, 0.5);
+    bannerCooldown = 0;
+    showBanner('PENALTİ!', side === 'home' ? 'Joystiklə sağ/sol seç, ZƏRBƏ bas' : 'Qapıçın üçün joystiklə tərəf seç', true);
+  };
+
+  const oPress = pressSteal;
+  pressSteal = () => { if (pen) return; pressing = true; oPress(); pressing = false; };
+  const oFoul = triggerFoul;
+  triggerFoul = (side, card) => {
+    if (pen) return;
+    const who = pressing ? 'away' : side, s = who === 'home' ? 1 : -1;
+    const inBox = ball.position.x * s > GOAL_X - 19 && Math.abs(ball.position.z) < 19;
+    if (inBox && foulCooldown === 0 && !goalPending && !goalLock) return startPen(who, card);
+    oFoul(side, card);
+  };
+
+  const oShot = releaseShot;
+  releaseShot = p => {
+    if (!pen) return oShot(p);
+    if (pen.side === 'home' && !pen.run && pen.f > 40) {
+      pen.run = 1;
+      pen.power = p;
+      pen.aim = THREE.MathUtils.clamp(joyVec.x * 6, -5.8, 5.8);
+    }
+  };
+
+  const oThrow = restartThrowIn, oCorner = restartCorner;
+  restartThrowIn = (side, z) => { restartAt = performance.now(); oThrow(side, z); };
+  restartCorner = (side, x, z) => { restartAt = performance.now(); oCorner(side, x, z); };
+
+  const vel = new Map(), last = new Map();
+  const oPass = passTo;
+  passTo = (side, from, to, speed, through, ignore) => {
+    if (pen) return;
+    const set = from === 4 && performance.now() - restartAt < 2500;
+    if (side === 'home' && set) to = pick(4);
+    const t = teamOf(side)[to], old = t.position.clone();
+    if (!through && !set && from !== 0) {
+      const v = vel.get(t);
+      if (v) t.position.addScaledVector(v, 10);
+      speed = THREE.MathUtils.clamp(0.55 + t.position.distanceTo(ball.position) * 0.022, 0.85, 1.8);
+    }
+    oPass(side, from, to, speed, through, ignore);
+    t.position.copy(old);
+  };
+
+  const ring = (a, b, color) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 24), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest: false }));
+    m.visible = false;
+    scene.add(m);
+    return m;
+  };
+  const mate = ring(1.7, 2.1, 0xffffff), aim = ring(0.6, 1, 0xfacc15);
+  mate.rotation.x = -Math.PI / 2;
+  aim.rotation.y = Math.PI / 2;
+
+  const endPen = () => { pen = null; penaltyMode = false; };
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    homeTeam.concat(awayTeam).forEach(m => {
+      if (last.has(m)) {
+        const d = m.position.clone().sub(last.get(m));
+        vel.set(m, d.length() < 2 ? d : d.set(0, 0, 0));
+      }
+      last.set(m, m.position.clone());
+    });
+
+    mate.visible = !pen && !goalLock && playing && owner.side === 'home' && owner.idx !== 0;
+    if (mate.visible) mate.position.copy(homeTeam[pick(owner.idx)].position).setY(0.25);
+    aim.visible = chargingShot;
+    if (chargingShot) {
+      const z = pen ? joyVec.x * 5.8 : joyVec.y * 5.6;
+      aim.position.set(GOAL_X, shotCharge > 0.58 ? 4 : 1.3, THREE.MathUtils.clamp(z, -5.8, 5.8));
+      aim.material.color.setHSL(0.33 * (1 - shotCharge), 1, 0.5);
+    }
+
+    if (pen && !penaltyMode) pen = null;
+    if (!pen) return prev(sc, cam);
+
+    const e = pen, s = e.s, taker = teamOf(e.side)[4];
+    const defSide = e.side === 'home' ? 'away' : 'home', gk = teamOf(defSide)[0];
+    e.f++;
+    kickoffTimer = 3;
+    gk.position.set(s * (GOAL_X - 1.4), 0, 0);
+    gk.rotation.y = -s * Math.PI / 2;
+    taker.rotation.y = s * Math.PI / 2;
+
+    if (!e.run && (e.side === 'away' ? e.f > 150 : e.f > 600)) {
+      e.run = 1;
+      e.power = 0.4 + Math.random() * 0.5;
+      e.aim = (Math.random() - 0.5) * 11;
+    }
+    if (!e.fly) {
+      const back = e.run ? Math.max(1.2, 5 - e.run * 0.13) : 5;
+      taker.position.set(e.spot.x - s * back, 0, 0);
+      ball.position.copy(e.spot);
+      owner = { side: e.side, idx: 4 };
+      if (e.run) {
+        const u = taker.userData;
+        if (u.action) u.action.paused = false;
+        u.mixer?.update(0.016);
+        if (++e.run > 30) {
+          e.fly = 1;
+          u.kick = 1.3;
+          const userDive = Math.abs(joyVec.x) > 0.3 ? Math.sign(joyVec.x) * s : null;
+          e.dive = defSide === 'home' && userDive !== null ? userDive : Math.floor(Math.random() * 3) - 1;
+          e.over = e.power > 0.97;
+          const zone = Math.abs(e.aim) > 1.8 ? Math.sign(e.aim) : 0;
+          e.saved = !e.over && zone === e.dive && (Math.abs(e.aim) < 4.5 || Math.random() < 0.6);
+          e.h = e.over ? 9 : e.power > 0.58 ? 3.8 : 1;
+          gk.userData.dive = e.dive;
+          gk.userData.jumpY = e.h > 2 ? 2.4 : 1.35;
+          camShake = 0.4;
+        }
+      }
+    } else {
+      const p = Math.min(1, ++e.fly / 26);
+      const endX = s * (GOAL_X - (e.saved ? 2 : -0.5));
+      owner = { side: null, idx: 0 };
+      ball.position.set(e.spot.x + (endX - e.spot.x) * p, 0.76 + (e.h - 0.76) * p, e.aim * p);
+      if (p === 1) {
+        endPen();
+        kickoffTimer = 0;
+        bannerCooldown = saveBannerCooldown = 0;
+        if (e.side === 'home') stats.hShots++; else stats.aShots++;
+        if (e.over) restartCorner(defSide, s * GOAL_X, 1);
+        else if (e.saved) {
+          if (defSide === 'home') { stats.hSaves++; homeGkClearTimer = 55; setControlled(0); }
+          else { stats.aSaves++; awayGkClearTimer = 45; }
+          owner = { side: defSide, idx: 0 };
+          lastTouchSide = defSide;
+          passProtect = 30;
+          ball.position.set(gk.position.x, 1.2, e.aim);
+          gk.position.z = e.aim;
+          showBanner('SEYV!', 'Qapıçı penaltini tutdu', false, true);
+        } else triggerGoal(e.side, 4);
+        return prev(sc, cam);
+      }
+    }
+
+    const cp = cam.position.clone(), cq = cam.quaternion.clone();
+    cam.position.set(e.spot.x - s * 14, 6.5, 0);
+    cam.lookAt(s * GOAL_X, 2.2, 0);
+    prev(sc, cam);
+    cam.position.copy(cp);
+    cam.quaternion.copy(cq);
+  };
+})();
   </script>
 </body>
 </html>

@@ -2671,6 +2671,144 @@ setInterval(() => {
     setTimeout(report, 4000);
   };
 })();
+  (() => {
+  const all = homeTeam.concat(awayTeam);
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
+
+  const cv = document.createElement('canvas');
+  cv.width = 1024; cv.height = 128;
+  const cx = cv.getContext('2d');
+  const ads = ['AZ20 FOOTBALL', 'SABAH • QARABAĞ', 'OYUNA XOŞ GƏLDİNİZ', 'HƏR QOL BİR BAYRAMDIR'];
+  const colors = ['#22d3ee', '#facc15', '#4ade80', '#f472b6'];
+  const led = new THREE.CanvasTexture(cv);
+  adMat.map = adMat.emissiveMap = led;
+  adMat.emissive.setHex(0xffffff);
+  adMat.emissiveIntensity = 0.85;
+  adMat.needsUpdate = true;
+  let tick = 0;
+  const drawAd = () => {
+    const n = Math.floor(tick / 110) % ads.length, t = tick % 110;
+    const text = ads[n], len = t < 40 ? t / 40 : t < 85 ? 1 : Math.max(0, (105 - t) / 20);
+    const grad = cx.createLinearGradient(0, 0, 1024, 0);
+    grad.addColorStop(0, '#020617');
+    grad.addColorStop(0.5, '#0f2a5c');
+    grad.addColorStop(1, '#020617');
+    cx.fillStyle = grad;
+    cx.fillRect(0, 0, 1024, 128);
+    cx.fillStyle = colors[n];
+    cx.fillRect((tick * 14) % 1300 - 260, 0, 260, 6);
+    cx.fillRect(1024 - (tick * 14) % 1300, 122, 260, 6);
+    cx.font = '900 66px system-ui';
+    cx.textBaseline = 'middle';
+    const left = 512 - cx.measureText(text).width / 2;
+    const part = text.slice(0, Math.round(text.length * len));
+    cx.fillText(part + (tick % 12 < 6 ? '▌' : ''), left, 66);
+    cx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let y = 0; y < 128; y += 4) cx.fillRect(0, y, 1024, 1);
+    led.needsUpdate = true;
+  };
+
+  const clods = [];
+  const clodGeo = new THREE.BoxGeometry(0.18, 0.12, 0.18);
+  const clodMats = [0x2f7d32, 0x4caf50, 0x6d4c2f].map(c => new THREE.MeshLambertMaterial({ color: c }));
+  const burst = (p, count) => {
+    for (let i = 0; i < count && clods.length < 90; i++) {
+      const m = new THREE.Mesh(clodGeo, clodMats[i % 3]);
+      m.position.set(p.x, 0.2, p.z);
+      scene.add(m);
+      clods.push({ m, v: V((Math.random() - 0.5) * 0.35, 0.15 + Math.random() * 0.25, (Math.random() - 0.5) * 0.35), life: 45 });
+    }
+  };
+
+  const bone = (m, n) => {
+    let f;
+    m.userData.glbHolder?.traverse(o => { if (o.isBone && o.name.endsWith(n)) f = o; });
+    return f;
+  };
+  const turn = (m, name, axis, angle, undo) => {
+    const b = bone(m, name);
+    if (!b) return;
+    const old = b.quaternion.clone();
+    undo.push(() => b.quaternion.copy(old));
+    m.updateWorldMatrix(true, true);
+    const world = Q().setFromAxisAngle(axis, angle).multiply(b.getWorldQuaternion(Q()));
+    b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(world));
+  };
+  const ease = t => t * t * (3 - 2 * t);
+
+  const kicks = new Map(), down = new Map();
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    const undo = [];
+    if (++tick % 3 === 0) drawAd();
+
+    all.forEach(m => {
+      const side = V(Math.cos(m.rotation.y), 0, -Math.sin(m.rotation.y));
+      const front = V(Math.sin(m.rotation.y), 0, Math.cos(m.rotation.y));
+
+      if (m.userData.kick > 0.9 && !kicks.has(m)) kicks.set(m, { f: 0, shot: shotTarget?.kind === 'shot' });
+      const k = kicks.get(m);
+      if (k) {
+        m.userData.kick = 0;
+        const p = ++k.f / (k.shot ? 34 : 24), s = k.shot ? 1 : 0.55;
+        if (k.f === 3) burst(m.position, k.shot ? 6 : 2);
+        if (p >= 1) kicks.delete(m);
+        else {
+          const swing = p < 0.18 ? 1.1 * ease(p / 0.18) : p < 0.45 ? 1.1 - 2.7 * ease((p - 0.18) / 0.27) : -1.6 * (1 - ease((p - 0.45) / 0.55));
+          const body = Math.sin(p * Math.PI) * s;
+          turn(m, 'Spine', side, 0.35 * body, undo);
+          turn(m, 'RightUpLeg', side, swing * s, undo);
+          turn(m, 'RightLeg', side, (p < 0.35 ? 1.5 : Math.max(0, 1.5 - (p - 0.35) * 8)) * s, undo);
+          turn(m, 'LeftLeg', side, 0.4 * body, undo);
+          turn(m, 'LeftArm', front, 1.2 * body, undo);
+          turn(m, 'RightArm', front, -0.6 * body, undo);
+        }
+      }
+
+      const g = m.userData.glbHolder?.children[0];
+      if (!g || m === homeTeam[0] || m === awayTeam[0]) return;
+      const x = g.rotation.x;
+      if (Math.abs(x + 1.25) < 0.001) {
+        turn(m, 'RightUpLeg', side, -0.45, undo);
+        turn(m, 'LeftUpLeg', side, -0.2, undo);
+        turn(m, 'LeftLeg', side, 1.7, undo);
+        turn(m, 'Spine', side, 0.45, undo);
+        turn(m, 'LeftArm', front, 1.1, undo);
+        turn(m, 'RightArm', front, -0.7, undo);
+        if (tick % 4 === 0) burst(m.position, 2);
+        return;
+      }
+      const a = Math.min(1, Math.abs(x) / 1.5);
+      if (a < 0.08) return down.delete(m);
+      if (a > 0.9 && !down.get(m)) {
+        down.set(m, true);
+        burst(m.position, 14);
+        camShake = 0.45;
+      }
+      const wave = down.get(m) ? Math.sin(tick * 0.12) * 0.12 : Math.sin(tick * 0.6) * 0.6;
+      turn(m, 'LeftArm', front, (1.5 + wave) * a, undo);
+      turn(m, 'RightArm', front, -(1.5 - wave) * a, undo);
+      turn(m, 'LeftUpLeg', side, (-0.7 + wave) * a, undo);
+      turn(m, 'RightUpLeg', side, (0.3 - wave) * a, undo);
+      turn(m, 'LeftLeg', side, 1.3 * a, undo);
+      turn(m, 'RightLeg', side, 0.6 * a, undo);
+      const roll = g.rotation.z;
+      g.rotation.z = roll + 0.35 * a;
+      undo.push(() => g.rotation.z = roll);
+    });
+
+    for (let i = clods.length - 1; i >= 0; i--) {
+      const c = clods[i];
+      c.v.y -= 0.02;
+      c.m.position.add(c.v);
+      if (c.m.position.y < 0.08) { c.m.position.y = 0.08; c.v.multiplyScalar(0.5); c.v.y = Math.abs(c.v.y) * 0.5; }
+      if (--c.life <= 0) { scene.remove(c.m); clods.splice(i, 1); }
+    }
+
+    prev(sc, cam);
+    undo.reverse().forEach(fn => fn());
+  };
+})();
   </script>
 </body>
 </html>

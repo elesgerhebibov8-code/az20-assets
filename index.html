@@ -3483,6 +3483,242 @@ setInterval(() => {
     cam.quaternion.copy(cq);
   };
 })();
+  (() => {
+  const box = [...stage.children].find(e => e.style.zIndex === '10008');
+  const benchOf = c => c.bench || (c.bench = ['Rəşidov', 'Quliyev', 'Vəliyev', 'Babayev']);
+  const nums = [1, 4, 5, 8, 9], benchNums = [12, 14, 17, 21];
+  let out = null;
+
+  const subs = () => {
+    const club = LEAGUES[leagueSel.value].clubs[+homeSel.value], bench = benchOf(club);
+    const p = document.createElement('div');
+    p.style.cssText = 'position:absolute;inset:8px;z-index:2;overflow:auto;background:#020617f5;border:1px solid #38bdf8;border-radius:12px;padding:10px';
+    const chip = (text, attr, on) => '<button ' + attr + ' style="margin:3px;padding:9px;border-radius:9px;color:#fff;font:800 11px system-ui;' +
+      'background:#1e293b;border:2px solid ' + (on ? '#fde047' : '#38bdf8') + '">' + text + '</button>';
+    p.innerHTML = '<div>1. Çıxan oyunçu</div>' +
+      club.squad.map((n, i) => chip(nums[i] + ' ' + n, 'data-out="' + i + '"', out === i)).join('') +
+      '<div style="margin-top:8px">2. Girən oyunçu (12 nömrə qapıçıdır)</div>' +
+      bench.map((n, i) => chip(benchNums[i] + ' ' + n, 'data-in="' + i + '"')).join('') +
+      '<div>' + chip('Bağla', 'data-close') + '</div>';
+    box.appendChild(p);
+    p.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { out = +b.dataset.out; p.remove(); subs(); });
+    p.querySelectorAll('[data-in]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.in;
+      if (out === null || (out === 0) !== (i === 0)) return;
+      [club.squad[out], bench[i]] = [bench[i], club.squad[out]];
+      out = null;
+      savePrefs();
+      box.querySelector('[data-form]').onchange();
+    });
+    p.querySelector('[data-close]').onclick = () => p.remove();
+  };
+
+  new MutationObserver(() => {
+    const tac = box.querySelector('[data-tac]');
+    if (!tac || box.querySelector('[data-subs]')) return;
+    const b = document.createElement('button');
+    b.dataset.subs = '1';
+    b.textContent = '🔁 Ehtiyat';
+    b.style.cssText = 'border:0;border-radius:10px;padding:9px;font:900 12px system-ui;background:#facc15;color:#111827';
+    b.onclick = () => { out = null; subs(); };
+    tac.after(b);
+  }).observe(box, { childList: true });
+
+  const mat = c => new THREE.MeshLambertMaterial({ color: c });
+  const dark = mat(0x111827), skin = mat(0xd9a47d), seat = mat(0x1d4ed8);
+  const glass = new THREE.MeshLambertMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.35, depthWrite: false });
+  const add = (g, w, h, d, m, x, y, z) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    g.add(b);
+    return b;
+  };
+  const kits = [mat(0xffffff), mat(0xffffff)];
+  [-14, 14].forEach((x, n) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, -(halfD + 3.2));
+    add(g, 15, 0.2, 2.4, dark, 0, 0.1, 0);
+    add(g, 15, 3.6, 0.15, glass, 0, 1.9, -1.1);
+    add(g, 15.4, 0.18, 2.6, glass, 0, 3.8, 0);
+    [-7.5, 7.5].forEach(s => add(g, 0.18, 3.7, 2.4, glass, s, 1.9, 0));
+    for (let i = 0; i < 6; i++) {
+      const px = -6 + i * 2.4;
+      add(g, 1.2, 1.6, 0.35, seat, px, 1.4, -0.7);
+      add(g, 0.9, 1.2, 0.5, kits[n], px, 1.8, -0.3);
+      add(g, 0.3, 0.3, 1, dark, px - 0.22, 1.15, 0.2);
+      add(g, 0.3, 0.3, 1, dark, px + 0.22, 1.15, 0.2);
+      add(g, 0.3, 1, 0.3, skin, px - 0.22, 0.65, 0.65);
+      add(g, 0.3, 1, 0.3, skin, px + 0.22, 0.65, 0.65);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 6), skin);
+      head.position.set(px, 2.75, -0.3);
+      g.add(head);
+    }
+    const cx = n ? -9 : 9;
+    add(g, 0.9, 1.4, 0.55, dark, cx, 2.1, 0.6);
+    add(g, 0.65, 1.4, 0.4, dark, cx, 0.7, 0.6);
+    add(g, 0.6, 0.65, 0.55, skin, cx, 3.15, 0.6);
+    scene.add(g);
+  });
+  setInterval(() => {
+    const clubs = LEAGUES[leagueSel.value].clubs;
+    kits[0].color.setHex(clubs[+homeSel.value].kit);
+    kits[1].color.setHex(clubs[+awaySel.value].kit);
+  }, 1000);
+
+  const fps = document.createElement('div');
+  fps.style.cssText = 'position:absolute;left:50%;bottom:2px;z-index:3;font:800 9px system-ui;color:#fff;opacity:.6;pointer-events:none';
+  stage.appendChild(fps);
+  const max = Math.min(window.devicePixelRatio || 1, 2);
+  let ratio = Math.min(max, 1.5), frames = 0, from = performance.now();
+  const setShadow = size => {
+    if (sun.shadow.mapSize.x === size) return;
+    sun.shadow.mapSize.set(size, size);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  };
+  renderer.setPixelRatio(ratio);
+  setShadow(1024);
+  pitch.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  pitch.material.map.needsUpdate = true;
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    frames++;
+    const now = performance.now();
+    if (now - from > 3000) {
+      const rate = Math.round(frames * 1000 / (now - from));
+      frames = 0;
+      from = now;
+      const next = rate < 40 ? Math.max(1, ratio - 0.25) : rate > 55 ? Math.min(max, ratio + 0.25) : ratio;
+      if (next !== ratio) {
+        ratio = next;
+        renderer.setPixelRatio(ratio);
+      }
+      setShadow(rate < 28 ? 512 : 1024);
+      fps.textContent = rate + ' FPS';
+    }
+    prev(sc, cam);
+  };
+})();
+  (() => {
+  const paintTex = (w, h, draw) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const grass = paintTex(2048, 1024, (x, w, h) => {
+    for (let i = 0; i < 18; i++) {
+      x.fillStyle = i % 2 ? '#2f7d32' : '#3a9140';
+      x.fillRect(i * w / 18, 0, w / 18 + 1, h);
+    }
+    for (let i = 0; i < 60000; i++) {
+      x.fillStyle = Math.random() < 0.5 ? 'rgba(0,30,0,0.22)' : 'rgba(190,240,130,0.14)';
+      x.fillRect(Math.random() * w, Math.random() * h, 2, 5);
+    }
+  });
+  grass.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  pitch.material.map = grass;
+  pitch.material.color.setHex(0xffffff);
+  pitch.material.roughness = 0.9;
+  pitch.material.needsUpdate = true;
+
+  scene.background = paintTex(4, 256, x => {
+    const g = x.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#020617');
+    g.addColorStop(0.6, '#1e3a8a');
+    g.addColorStop(1, '#f59e0b');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 4, 256);
+  });
+
+  const halo = paintTex(128, 128, x => {
+    const g = x.createRadialGradient(64, 64, 2, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.25, 'rgba(190,220,255,0.45)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 128, 128);
+  });
+  [[-92, -60], [92, -60], [-92, 60], [92, 60]].forEach(([px, pz]) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    s.position.set(px, 55, pz);
+    s.scale.set(34, 34, 1);
+    scene.add(s);
+  });
+
+  const tv = document.createElement('div');
+  tv.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:1;' +
+    'background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,0.45))';
+  stage.appendChild(tv);
+
+  let ac;
+  const thump = power => {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+      o.frequency.setValueAtTime(170, t);
+      o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+      g.gain.setValueAtTime(power, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o.connect(g).connect(ac.destination);
+      o.start(t);
+      o.stop(t + 0.15);
+    } catch (_) {}
+  };
+
+  let curve = 0;
+  const oShot = releaseShot;
+  releaseShot = power => {
+    const old = shotTarget;
+    oShot(power);
+    if (shotTarget === old || shotTarget?.kind !== 'shot') return;
+    thump(0.6);
+    const dist = Math.abs(GOAL_X - ball.position.x);
+    const time = Math.min(60, dist / Math.max(0.8, Math.abs(ballVel.x)) * 1.2);
+    curve = Math.abs(joyVec.y) > 0.25 ? Math.sign(joyVec.y) * 0.022 : 0;
+    ballVel.z -= curve * time / 2;
+  };
+  const oPass = passTo;
+  passTo = (side, from, to, speed, through, ignore) => {
+    const old = shotTarget;
+    oPass(side, from, to, speed, through, ignore);
+    if (shotTarget === old || !shotTarget) return;
+    curve = 0;
+    thump(0.25);
+    const mate = (side === 'home' ? homeTeam : awayTeam)[to];
+    if (mate.position.distanceTo(ball.position) > 38) ballVel.y = 0.4;
+  };
+
+  trailLine.material.color.setHex(0xe0f2fe);
+  let vy = 0, step = 0;
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    trailLine.visible = shotTarget?.kind === 'shot';
+    if (shotTarget) {
+      if (shotTarget.kind === 'shot') ballVel.z += curve;
+      if (ball.position.y <= 0.77 && vy < -0.12) ballVel.y = -vy * 0.55;
+      vy = ballVel.y;
+    } else vy = 0;
+
+    let real = null;
+    if (owner.side && owner.idx !== 0 && !shotTarget && !kickoffTimer && !goalLock) {
+      const m = (owner.side === 'home' ? homeTeam : awayTeam)[owner.idx];
+      const moving = m.userData.action && !m.userData.action.paused;
+      if (moving) {
+        step += 0.17;
+        real = ball.position.clone();
+        const push = Math.abs(Math.sin(step)) * 1.1;
+        ball.position.x += Math.sin(m.rotation.y) * push;
+        ball.position.z += Math.cos(m.rotation.y) * push;
+      }
+    }
+    prev(sc, cam);
+    if (real) ball.position.copy(real);
+  };
+})();
   </script>
 </body>
 </html>

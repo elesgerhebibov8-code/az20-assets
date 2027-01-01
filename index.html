@@ -3037,6 +3037,150 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  let ac, gain, last = 0;
+  document.addEventListener('pointerdown', () => {
+    if (ac) return ac.resume();
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    let v = 0;
+    for (let i = 0; i < d.length; i++) {
+      v = (v + (Math.random() * 2 - 1) * 0.08) * 0.97;
+      d[i] = v;
+    }
+    const src = ac.createBufferSource(), filter = ac.createBiquadFilter();
+    src.buffer = buf;
+    src.loop = true;
+    filter.type = 'bandpass';
+    filter.frequency.value = 600;
+    filter.Q.value = 0.6;
+    gain = ac.createGain();
+    gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(ac.destination);
+    src.start();
+  });
+  setInterval(() => {
+    if (!gain) return;
+    if (goalPending || goalLock) last = performance.now();
+    const cheer = performance.now() - last < 3500;
+    const near = Math.abs(ball.position.x) > GOAL_X - 30;
+    const level = !ttsEnabled || !playing ? 0 : cheer ? 1.6 : near ? 0.55 : 0.28;
+    gain.gain.setTargetAtTime(level, ac.currentTime, cheer ? 0.1 : 0.6);
+  }, 200);
+})();
+  (() => {
+  const stands = scene.children.filter(g => g.type === 'Group' &&
+    g.children.filter(o => o.isInstancedMesh).length === 2);
+  const armGeo = new THREE.BufferGeometry(), verts = [];
+  [-1, 1].forEach(s => {
+    const b = new THREE.BoxGeometry(0.22, 0.95, 0.22).toNonIndexed();
+    b.rotateZ(-s * 0.45);
+    b.translate(s * 0.72, 0.85, 0);
+    verts.push(...b.attributes.position.array);
+  });
+  armGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  armGeo.computeVertexNormals();
+  const skin = new THREE.MeshLambertMaterial({ color: 0xd9a47d });
+  const d = new THREE.Object3D(), col = new THREE.Color(), flags = [], flashPos = [];
+
+  const crowd = stands.map((g, n) => {
+    const [body, head] = g.children.filter(o => o.isInstancedMesh);
+    const b = body.instanceMatrix.array, h = head.instanceMatrix.array;
+    const arms = new THREE.InstancedMesh(armGeo, skin, Math.ceil(body.count / 2));
+    const seats = [];
+    for (let i = 0; i < body.count; i++) {
+      const o = i * 16;
+      seats.push({ x: b[o + 12], y: b[o + 13], z: b[o + 14], hy: h[o + 13], p: Math.random() * 6.28 });
+    }
+    arms.visible = false;
+    arms.frustumCulled = false;
+    g.add(arms);
+    for (let i = 0; i < 7; i++) {
+      const s = seats[Math.floor(Math.random() * seats.length)];
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(5, 3, 8, 2),
+        new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      flag.position.set(s.x, s.y + 4, s.z + 0.8);
+      g.add(flag);
+      flags.push({ flag, n });
+    }
+    g.updateMatrixWorld(true);
+    for (let i = 0; i < 25; i++) {
+      const s = seats[Math.floor(Math.random() * seats.length)];
+      const p = g.localToWorld(new THREE.Vector3(s.x, s.y + 1.4, s.z + 0.5));
+      flashPos.push(p.x, p.y, p.z);
+    }
+    return { g, body, head, arms, seats };
+  });
+
+  const flashGeo = new THREE.BufferGeometry();
+  flashGeo.setAttribute('position', new THREE.Float32BufferAttribute(flashPos, 3));
+  const flashes = new THREE.Points(flashGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2 }));
+  scene.add(flashes);
+
+  let dressed = '';
+  const dress = () => {
+    const clubs = LEAGUES[leagueSel.value].clubs;
+    const h = clubs[+homeSel.value], a = clubs[+awaySel.value];
+    const key = h.name + a.name;
+    if (key === dressed) return;
+    dressed = key;
+    crowd.forEach((c, n) => {
+      const ry = c.g.rotation.y;
+      if (Math.abs(Math.sin(ry)) < 0.5) return;
+      const kit = ry > 0 ? h.kit : a.kit;
+      for (let i = 0; i < c.body.count; i++) {
+        c.body.setColorAt(i, col.setHex(Math.random() < 0.75 ? kit : 0xf1f5f9));
+      }
+      c.body.instanceColor.needsUpdate = true;
+    });
+    flags.forEach(({ flag, n }, i) => flag.material.color.setHex(i % 3 === 0 ? 0xffffff : n % 2 ? h.kit : a.kit));
+  };
+
+  let tick = 0, cheerUntil = 0;
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    const now = performance.now();
+    if (goalPending || goalLock) cheerUntil = now + 4000;
+    const cheer = now < cheerUntil;
+    if (++tick % 3 === 0) {
+      dress();
+      const t = now / 1000;
+      const wave = !cheer && t % 40 < 8 ? (t % 40) / 8 * 300 - 150 : null;
+      crowd.forEach(c => {
+        c.arms.visible = cheer || wave !== null;
+        const b = c.body.instanceMatrix.array, h = c.head.instanceMatrix.array;
+        c.seats.forEach((s, i) => {
+          let up = Math.max(0, Math.sin(t * 2 + s.p)) * 0.12, raised = cheer;
+          if (cheer) up = Math.abs(Math.sin(t * 7 + s.p)) * 0.9;
+          else if (wave !== null && Math.abs(s.x - wave) < 10) {
+            up = (1 - Math.abs(s.x - wave) / 10) * 1.2;
+            raised = true;
+          }
+          b[i * 16 + 13] = s.y + up;
+          h[i * 16 + 13] = s.hy + up;
+          if (i % 2 === 0 && c.arms.visible) {
+            d.position.set(s.x, s.y + up, s.z);
+            d.scale.setScalar(raised ? 1 : 0);
+            d.updateMatrix();
+            c.arms.setMatrixAt(i / 2, d.matrix);
+          }
+        });
+        c.body.instanceMatrix.needsUpdate = true;
+        c.head.instanceMatrix.needsUpdate = true;
+        c.arms.instanceMatrix.needsUpdate = true;
+      });
+      flags.forEach(({ flag }, i) => {
+        const p = flag.geometry.attributes.position;
+        for (let v = 0; v < p.count; v++) p.setZ(v, Math.sin(t * 6 + p.getX(v) * 1.4 + i) * (p.getX(v) + 2.5) * 0.14);
+        p.needsUpdate = true;
+      });
+    }
+    flashes.visible = cheer && tick % 8 < 3;
+    if (flashes.visible) flashes.material.size = 1.5 + Math.random() * 2;
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

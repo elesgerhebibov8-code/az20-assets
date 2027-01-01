@@ -3181,6 +3181,122 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  const forms = {
+    '2-1-1': { k: [[-36, -21], [-36, 21], [-15, -10]], a: [[-20, -25], [-20, 25], [22, -12]], c: [[24, 66], [76, 66], [50, 42]] },
+    '1-2-1': { k: [[-40, 0], [-18, -24], [-18, 24]], a: [[-28, 0], [18, -28], [18, 28]], c: [[50, 66], [18, 42], [82, 42]] },
+    '1-1-2': { k: [[-38, 0], [-18, 0], [-4, 18]], a: [[-26, 0], [10, 0], [46, 20]], c: [[50, 66], [50, 42], [80, 18]] }
+  };
+  let form = '2-1-1', picked = null, mode = null, wasPlaying = false;
+  try { form = forms[localStorage.getItem('az20_form')] ? localStorage.getItem('az20_form') : form; } catch (_) {}
+  const apply = () => {
+    forms[form].k.forEach((v, i) => { kickoffHome[i + 1] = v; });
+    forms[form].a.forEach((v, i) => { attackHome[i + 1] = v; });
+    try { localStorage.setItem('az20_form', form); } catch (_) {}
+  };
+
+  const box = document.createElement('div');
+  box.style.cssText = 'position:absolute;inset:0;z-index:10008;display:none;gap:8px;padding:8px;color:#fff;font:800 11px system-ui;' +
+    'background:radial-gradient(circle at 50% 0,#1e3a8a,#020617 70%)';
+  stage.appendChild(box);
+  const css = 'width:100%;border:1px solid #38bdf8;border-radius:10px;background:#0f172acc;color:#fff;font:800 11px system-ui;padding:8px';
+  const hex = n => '#' + n.toString(16).padStart(6, '0');
+  const shirt = (color, num) => '<svg width="30" height="27" viewBox="0 0 30 27"><path d="M9 1L1 7l4 6 3-2v15h14V11l3 2 4-6-8-6c-2 4-10 4-12 0z" fill="' +
+    color + '" stroke="#fff" stroke-width="1.2"/><text x="15" y="19" text-anchor="middle" font-size="10" font-weight="900" fill="#fff" stroke="#000" stroke-width="2" paint-order="stroke">' + num + '</text></svg>';
+
+  const render = () => {
+    const clubs = LEAGUES[leagueSel.value].clubs;
+    const me = clubs[+homeSel.value], foe = clubs[+awaySel.value];
+    const spots = [[50, 88], ...forms[form].c, form === '1-1-2' ? [20, 18] : [50, 16]];
+    const roles = ['QP', 'MÜD', 'MÜD', 'YM', 'HÜC'], nums = [1, 4, 5, 8, 9], bonus = [1, -1, 0, 2, 3];
+    const team = t => '<div style="text-align:center"><div style="width:26px;height:26px;margin:auto;border-radius:50%;border:2px solid #fff;background:' +
+      hex(t.kit) + '"></div><div>' + t.short + '</div><b style="font-size:20px;color:#fde047">' + t.ovr + '</b></div>';
+    box.innerHTML =
+      '<div style="width:130px;display:flex;flex-direction:column;gap:8px">' +
+      '<b style="font-size:15px;color:#38bdf8">OYUN PLANI</b>' +
+      '<div>Düzülüş</div><select data-form style="' + css + '">' + Object.keys(forms).map(f => '<option>' + f + '</option>').join('') + '</select>' +
+      '<div>Taktika</div><select data-tac style="' + css + '">' + tacticSel.innerHTML + '</select>' +
+      '<div style="color:#94a3b8;font-size:10px">Yerini dəyişmək üçün iki karta basın</div>' +
+      '<button data-back style="' + css + ';margin-top:auto">‹ Geri</button></div>' +
+      '<div style="flex:1;position:relative;border-radius:12px;overflow:hidden;border:2px solid #ffffff55;' +
+      'background:repeating-linear-gradient(#0f5a2c 0 12.5%,#127035 12.5% 25%)">' +
+      '<div style="position:absolute;left:32%;right:32%;top:38%;bottom:38%;border:2px solid #ffffff44;border-radius:50%"></div>' +
+      '<div style="position:absolute;left:28%;right:28%;bottom:0;height:18%;border:2px solid #ffffff44"></div>' +
+      spots.map(([x, y], i) => '<button data-i="' + i + '" style="position:absolute;left:' + x + '%;top:' + y + '%;transform:translate(-50%,-50%);' +
+        'width:78px;padding:2px;border-radius:10px;color:#fff;font:900 9px system-ui;background:linear-gradient(160deg,#1e293bee,#020617ee);' +
+        'border:2px solid ' + (picked === i ? '#fde047' : '#38bdf8') + ';box-shadow:0 0 12px ' + (picked === i ? '#fde047' : '#0ea5e988') + '">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between"><div style="text-align:left"><div>' + roles[i] + '</div>' +
+        '<div style="font-size:14px;color:#fde047">' + (me.ovr + bonus[i]) + '</div></div>' + shirt(hex(i ? me.kit : me.gk), nums[i]) + '</div>' +
+        '<div style="white-space:nowrap;overflow:hidden">' + me.squad[i] + '</div>' +
+        '<div style="height:3px;background:#2dd4bf;border-radius:2px"></div></button>').join('') +
+      '</div>' +
+      '<div style="width:140px;display:flex;flex-direction:column;gap:8px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center">' + team(me) + '<b style="color:#94a3b8">VS</b>' + team(foe) + '</div>' +
+      '<div style="' + css + '">Rəqib ulduzu<br><span style="color:#fde047;font-size:13px">' + foe.squad[4] + '</span></div>' +
+      '<button data-go style="margin-top:auto;border:0;border-radius:14px;padding:18px 6px;font:950 16px system-ui;color:#04210f;' +
+      'background:linear-gradient(135deg,#4ade80,#22d3ee);box-shadow:0 0 18px #22d3ee99">DAVAM ET ▶</button></div>';
+
+    const f = box.querySelector('[data-form]'), t = box.querySelector('[data-tac]');
+    f.value = form;
+    t.value = tacticSel.value;
+    f.onchange = () => { form = f.value; apply(); render(); };
+    t.onchange = () => { tacticSel.value = t.value; savePrefs(); };
+    box.querySelector('[data-back]').onclick = () => {
+      box.style.display = 'none';
+      if (mode === 'start') setLobbyOpen(true);
+      else playing = wasPlaying;
+      mode = null;
+    };
+    box.querySelector('[data-go]').onclick = () => {
+      box.style.display = 'none';
+      apply();
+      if (mode === 'start') go();
+      else playing = wasPlaying;
+      mode = null;
+    };
+    box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i;
+      if (!i) return;
+      if (picked === null) picked = i;
+      else {
+        [me.squad[picked], me.squad[i]] = [me.squad[i], me.squad[picked]];
+        picked = null;
+        savePrefs();
+      }
+      render();
+    });
+  };
+
+  const open = m => {
+    mode = m;
+    picked = null;
+    wasPlaying = playing;
+    playing = false;
+    setLobbyOpen(false);
+    setRotated(true);
+    box.style.display = 'flex';
+    render();
+  };
+
+  const go = startMatch;
+  startMatch = () => open('start');
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const isStart = b.id === 'startBtn' || b.id === 'playFromLobby';
+    const isPlan = b.textContent === '📋 Plan';
+    if (!isStart && !isPlan) return;
+    e.stopPropagation();
+    open(isStart ? 'start' : 'plan');
+  }, true);
+
+  apply();
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    if (mode) kickoffTimer = 3;
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

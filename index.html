@@ -4495,6 +4495,85 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  const find = z => [...stage.children].find(e => e.style.zIndex === z);
+  const plan = find('10008'), statsBox = find('10009');
+  let waiting = false, played = false;
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    if (min < 45) waiting = played = false;
+    if (!played && min >= 45 && min < 90 && playing && !goalLock && !goalPending && !penaltyMode) {
+      played = waiting = true;
+      playing = false;
+      playWhistle(2100, 0.7);
+      window.toggleStats(true);
+      const bar = statsBox.children[1];
+      if (bar) bar.textContent = 'Fasilə · 1-ci hissə bitdi';
+      log("45' ⏸ Fasilə");
+    } else if (waiting && statsBox.style.display === 'none') {
+      waiting = false;
+      playing = true;
+      resetKickoff('away');
+      log("46' ▶ 2-ci hissə başladı");
+    }
+    if (waiting) kickoffTimer = 3;
+    prev(sc, cam);
+  };
+
+  const spread = [[], [50], [30, 70], [19, 50, 81], [12, 37, 63, 88]];
+  const showRival = () => {
+    const clubs = LEAGUES[leagueSel.value].clubs;
+    const me = clubs[+homeSel.value], club = clubs[+awaySel.value];
+    const form = ['2-4-1', '3-3-1', '3-2-2'][+awaySel.value % 3];
+    const coach = ['R. Əhmədli', 'M. Sultanov', 'E. Rzayev', 'T. Orucov'][(+awaySel.value * 2 + 1) % 4];
+    const spots = [];
+    form.split('-').map(Number).forEach((n, r) => spread[n].forEach(x => spots.push([x, [70, 46, 20][r]])));
+    const [striker] = spots.splice(spots.findIndex(p => p[1] === 20), 1);
+    spots.splice(3, 0, striker);
+
+    const hex = n => '#' + n.toString(16).padStart(6, '0');
+    const clip = 'polygon(0 6%,12% 0,88% 0,100% 6%,100% 82%,50% 100%,0 82%)';
+    const card = ([x, y], i) => {
+      const color = hex(i ? club.kit : club.gk), num = [1, 2, 6, 7, 10, 15, 16, 18][i];
+      const role = !i ? 'QP' : y === 70 ? 'MÜD' : y === 46 ? 'YM' : 'HÜC';
+      const roleColor = { QP: '#f59e0b', 'MÜD': '#3b82f6', YM: '#22c55e', 'HÜC': '#ef4444' }[role];
+      return '<div style="position:absolute;left:' + x + '%;top:' + y + '%;transform:translate(-50%,-50%);width:62px;height:70px;padding:2px;' +
+        'background:linear-gradient(160deg,#fef3c7,#b45309,#fde68a);clip-path:' + clip + '">' +
+        '<div style="height:100%;overflow:hidden;background:linear-gradient(165deg,' + color + ',#0b1020 70%);clip-path:' + clip + '">' +
+        '<div style="display:flex;justify-content:space-between;padding:3px 4px 0"><div style="line-height:1">' +
+        '<div style="font:950 15px system-ui;color:#fde047">' + (club.ovr + (i % 4) - 1) + '</div>' +
+        '<div style="font:900 7px system-ui;background:' + roleColor + ';border-radius:3px;padding:1px 2px">' + role + '</div></div>' +
+        '<svg width="30" height="28" viewBox="0 0 30 27"><path d="M9 1L1 7l4 6 3-2v15h14V11l3 2 4-6-8-6c-2 4-10 4-12 0z" fill="' + color +
+        '" stroke="#fff" stroke-width="1.4"/><text x="15" y="19" text-anchor="middle" font-size="10" font-weight="900" fill="#fff">' + num + '</text></svg></div>' +
+        '<div style="margin-top:4px;padding:2px 1px;background:#000a;font:900 8px system-ui;white-space:nowrap;overflow:hidden;text-align:center">' +
+        club.squad[i] + '</div></div></div>';
+    };
+    const team = t => '<div style="text-align:center"><div style="width:26px;height:26px;margin:auto;border-radius:50%;border:2px solid #fff;background:' +
+      hex(t.kit) + '"></div><div>' + t.short + '</div><b style="font-size:20px;color:#fde047">' + t.ovr + '</b></div>';
+    const css = 'border:1px solid #38bdf8;border-radius:10px;background:#0f172acc;padding:8px';
+
+    const p = document.createElement('div');
+    p.style.cssText = 'position:absolute;inset:0;z-index:4;display:flex;gap:8px;padding:8px;color:#fff;font:800 11px system-ui;' +
+      'background:radial-gradient(circle at 50% 0,#1e3a8a,#020617 70%)';
+    p.innerHTML = '<div style="width:130px;display:flex;flex-direction:column;gap:8px"><b style="font-size:15px;color:#f87171">RƏQİB PLANI</b>' +
+      '<div>Düzülüş</div><div style="' + css + '">' + form + '</div><div>Texniki direktor</div><div style="' + css + '">👔 ' + coach + '</div>' +
+      '<button data-x style="' + css + ';margin-top:auto;color:#fff">‹ Öz planım</button></div>' +
+      '<div data-field style="flex:1;position:relative;border-radius:12px;overflow:hidden;border:2px solid #ffffff55;' +
+      'background:repeating-linear-gradient(#11662f 0 10%,#147a38 10% 20%)">' + [[50, 90], ...spots].map(card).join('') + '</div>' +
+      '<div style="width:140px;display:flex;flex-direction:column;gap:8px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center">' + team(club) + '<b style="color:#94a3b8">VS</b>' + team(me) + '</div>' +
+      '<div style="' + css + '">Ulduz oyunçu<br><span style="color:#fde047;font-size:13px">' + club.squad[4] + '</span></div></div>';
+    const lines = plan.querySelector('[data-lines]');
+    if (lines) p.querySelector('[data-field]').prepend(lines.cloneNode(true));
+    p.querySelector('[data-x]').onclick = () => p.remove();
+    plan.appendChild(p);
+  };
+  new MutationObserver(() => {
+    const b = plan.querySelector('[data-rival]');
+    if (b) b.onclick = showRival;
+  }).observe(plan, { childList: true, subtree: true });
+})();
   </script>
 </body>
 </html>

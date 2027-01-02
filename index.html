@@ -4425,6 +4425,76 @@ setInterval(() => {
     if (!waiting && intro.f > 330) finish();
   };
 })();
+  (() => {
+  const basic = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthTest: false });
+  const marker = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.3, 4), basic(0xfacc15));
+  marker.rotation.x = Math.PI;
+  marker.renderOrder = 10;
+  scene.add(marker);
+
+  const mat = basic(0xffffff);
+  const dashGeo = new THREE.BoxGeometry(0.35, 0.05, 1.1);
+  const dashes = Array.from({ length: 24 }, () => {
+    const d = new THREE.Mesh(dashGeo, mat);
+    d.renderOrder = 9;
+    scene.add(d);
+    return d;
+  });
+  const headGeo = new THREE.ConeGeometry(0.9, 1.8, 3);
+  headGeo.rotateX(Math.PI / 2);
+  const head = new THREE.Mesh(headGeo, mat);
+  head.renderOrder = 9;
+  scene.add(head);
+
+  const pick = from => {
+    const me = homeTeam[from].position, joy = new THREE.Vector3(joyVec.x, 0, joyVec.y);
+    const score = i => {
+      const way = homeTeam[i].position.clone().sub(me), d = way.length();
+      return joy.length() > 0.3 ? way.normalize().dot(joy.clone().normalize()) - d * 0.002 : way.x * 0.01 - d * 0.02;
+    };
+    return homeTeam.map((m, i) => i).filter(i => i && i !== from).sort((a, b) => score(b) - score(a))[0];
+  };
+
+  let t = 0;
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    t++;
+    const live = playing && !goalLock && !goalPending && !penaltyMode;
+    const holder = live && owner.side ? (owner.side === 'home' ? homeTeam : awayTeam)[owner.idx] : null;
+    marker.visible = !!holder;
+    if (holder) {
+      marker.material.color.setHex(owner.side === 'home' ? 0xfacc15 : 0xef4444);
+      marker.position.set(holder.position.x, 6.6 + Math.sin(t * 0.12) * 0.35, holder.position.z);
+      marker.rotation.y = t * 0.06;
+    }
+
+    let end = null;
+    if (live && owner.side === 'home' && chargingShot && owner.idx) {
+      end = new THREE.Vector3(GOAL_X, 0, THREE.MathUtils.clamp(joyVec.y * 5.6, -5.6, 5.6));
+      mat.color.setHSL(0.16 * (1 - shotCharge), 1, 0.55);
+    } else if (live && owner.side === 'home') {
+      end = homeTeam[pick(owner.idx)].position;
+      mat.color.setHex(0xffffff);
+    }
+
+    head.visible = !!end;
+    dashes.forEach(d => d.visible = false);
+    if (end) {
+      const way = end.clone().sub(ball.position).setY(0), len = way.length();
+      way.normalize();
+      const yaw = Math.atan2(way.x, way.z);
+      let s = 2 + (t * 0.08) % 2.2;
+      for (let i = 0; i < dashes.length && s < len - 3; i++, s += 2.2) {
+        dashes[i].visible = true;
+        dashes[i].position.copy(ball.position).addScaledVector(way, s).setY(0.3);
+        dashes[i].rotation.y = yaw;
+      }
+      head.position.copy(ball.position).addScaledVector(way, Math.max(2, len - 2.6)).setY(0.4);
+      head.rotation.y = yaw;
+    }
+    prev(sc, cam);
+  };
+})();
   </script>
 </body>
 </html>

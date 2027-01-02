@@ -4229,6 +4229,202 @@ setInterval(() => {
     prev(sc, cam);
   };
 })();
+  (() => {
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  const mixers = [];
+  const clip = n => sharedGlbAnimations.find(a => a.name === n);
+
+  const human = (shirt, pants, sitting, size) => {
+    const model = window.AZ20_SkeletonUtils.clone(sharedGlbTemplate);
+    model.rotation.y = Math.PI;
+    const g = new THREE.Group();
+    g.scale.copy(size);
+    g.add(model);
+    let hips, head;
+    model.traverse(o => {
+      if (o.isBone && /Hips$/.test(o.name)) hips = o;
+      if (o.isBone && /Head$/.test(o.name)) head = o;
+      if (!o.isSkinnedMesh) return;
+      o.frustumCulled = false;
+      const geo = o.geometry.clone();
+      const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, cols = [];
+      for (let i = 0; i < si.count; i++) {
+        const w = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
+        const b = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)];
+        const n = o.skeleton.bones[b[w.indexOf(Math.max(...w))]].name;
+        const c = new THREE.Color(/Head|Neck|Hand/.test(n) ? 0xd9a47d : /Foot|Toe/.test(n) ? 0x050505 : /Hips|Leg/.test(n) ? pants : shirt);
+        cols.push(c.r, c.g, c.b);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      o.geometry = geo;
+      o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+    });
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(13, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.MeshStandardMaterial({ color: 0x24160c }));
+    hair.position.y = 12;
+    head?.add(hair);
+    const mixer = new THREE.AnimationMixer(model);
+    const idle = mixer.clipAction(clip('Idle'));
+    const walk = mixer.clipAction(clip('Walk'));
+    idle.play();
+    mixer.update(Math.random() * 2);
+    if (sitting) {
+      g.updateMatrixWorld(true);
+      const hipY = hips.getWorldPosition(V()).y;
+      model.traverse(o => {
+        const a = /(Left|Right)UpLeg$/.test(o.name) ? -1.5 : /(Left|Right)Leg$/.test(o.name) ? 1.5 : 0;
+        if (!a) return;
+        g.updateMatrixWorld(true);
+        const world = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), a).multiply(o.getWorldQuaternion(new THREE.Quaternion()));
+        o.quaternion.copy(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world));
+      });
+      g.userData.hipY = hipY;
+    }
+    return { g, mixer, idle, walk };
+  };
+
+  const benches = scene.children.filter(o => o.type === 'Group' && o.children.some(c => c.geometry?.parameters?.width === 15));
+  benches.forEach(b => b.children.forEach(o => {
+    const p = o.geometry?.parameters || {};
+    if ((p.width === 0.9 && p.height >= 1.2) || (p.width === 0.3) || p.radius === 0.36 ||
+      (p.width === 0.65 && p.height === 1.4) || (p.width === 0.6 && p.height === 0.65)) o.visible = false;
+  }));
+
+  const sign = (text, w, h, bg) => {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 64;
+    const x = c.getContext('2d');
+    x.fillStyle = bg;
+    x.fillRect(0, 0, 512, 64);
+    x.fillStyle = '#fff';
+    x.font = '900 34px system-ui';
+    x.textAlign = 'center';
+    x.fillText(text, 256, 45);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
+  };
+  benches.forEach((b, n) => {
+    const s = sign(n ? 'QONAQ KOMANDA' : 'EV SAHİBİ', 15, 1.1, '#0f172a');
+    s.position.set(0, 3.1, -0.95);
+    b.add(s);
+  });
+
+  const tunnelZ = -(halfD + 3.6);
+  const dark = new THREE.MeshLambertMaterial({ color: 0x030712 }), frame = new THREE.MeshLambertMaterial({ color: 0x64748b });
+  [[5.6, 4.4, 0.2, dark, 0, 2.2, -0.2], [0.5, 4.8, 1.8, frame, -3, 2.4, 0.4], [0.5, 4.8, 1.8, frame, 3, 2.4, 0.4],
+    [6.5, 0.5, 1.8, frame, 0, 4.8, 0.4]].forEach(([w, h, d, m, x, y, z]) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    o.position.set(x, y, tunnelZ + z);
+    scene.add(o);
+  });
+  const name = sign('AZ20 ARENA', 6, 0.75, '#1d4ed8');
+  name.position.set(0, 5.5, tunnelZ + 1.35);
+  scene.add(name);
+
+  let built = '', staff = [];
+  setInterval(() => {
+    const ref = homeTeam[1].userData.glbHolder;
+    if (!ref?.userData.small || !clip('Idle') || !clip('Walk')) return;
+    const clubs = LEAGUES[leagueSel.value].clubs, h = clubs[+homeSel.value], a = clubs[+awaySel.value];
+    if (built === h.name + a.name) return;
+    built = h.name + a.name;
+    staff.forEach(s => s.g.removeFromParent());
+    mixers.length = 0;
+    staff = [];
+    benches.forEach((b, n) => [-6, -3.6, 1.2, 3.6].forEach(x => {
+      const p = human((n ? a : h).kit, 0x0f172a, true, ref.scale);
+      p.g.position.set(x, 1.25 - p.g.userData.hipY, -0.35);
+      b.add(p.g);
+      staff.push(p);
+    }));
+    glbAthletes.filter(m => m.userData.isRef && Math.abs(m.position.z + halfD + 0.9) < 0.2).forEach(m => {
+      const p = human(0x1f2937, 0x111827, false, ref.scale);
+      m.userData.bodyGroup.visible = false;
+      m.add(p.g);
+      staff.push(p);
+      mixers.push({ m, p, last: m.position.x, walking: false });
+    });
+  }, 1200);
+
+  let intro = null;
+  const players = homeTeam.concat(awayTeam);
+  const skipBtn = document.createElement('button');
+  skipBtn.style.cssText = 'position:absolute;right:12px;bottom:12px;z-index:9;display:none;padding:10px 18px;border:0;border-radius:10px;background:#facc15;font-weight:900';
+  skipBtn.textContent = 'Keç ▶▶';
+  stage.appendChild(skipBtn);
+  const finish = () => {
+    if (!intro) return;
+    players.forEach((m, i) => m.position.copy(intro.to[i]));
+    intro = null;
+    skipBtn.style.display = 'none';
+    padOverlay.classList.remove('hidden');
+    playing = true;
+    kickoffTimer = 50;
+    playWhistle(2350, 0.5);
+  };
+  skipBtn.onclick = finish;
+
+  const oReset = resetKickoff;
+  resetKickoff = kick => {
+    if (intro) finish();
+    oReset(kick);
+    if (min !== 0 || hG + aG !== 0) return;
+    intro = {
+      f: 0,
+      to: players.map(m => m.position.clone()),
+      at: players.map((m, i) => V(i < 8 ? -1.4 : 1.4, 0, tunnelZ + 1.8))
+    };
+    playing = false;
+    padOverlay.classList.add('hidden');
+    skipBtn.style.display = 'block';
+  };
+
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    mixers.forEach(x => {
+      const moving = Math.abs(x.m.position.x - x.last) > 0.025;
+      x.last = x.m.position.x;
+      if (moving !== x.walking) {
+        x.walking = moving;
+        (moving ? x.p.idle : x.p.walk).stop();
+        (moving ? x.p.walk : x.p.idle).play();
+      }
+      x.p.mixer.update(0.016);
+    });
+    if (!intro) return prev(sc, cam);
+    intro.f++;
+    kickoffTimer = 3;
+    let waiting = 0;
+    players.forEach((m, i) => {
+      const order = (i % 8) * 18 + (i < 8 ? 0 : 9);
+      if (intro.f < order) {
+        m.position.set(0, -30, 0);
+        waiting++;
+        return;
+      }
+      const at = intro.at[i], way = intro.to[i].clone().sub(at);
+      const d = way.length(), u = m.userData;
+      if (d > 0.4) {
+        way.normalize();
+        at.addScaledVector(way, Math.min(d, at.z < -halfD + 10 ? 0.16 : 0.34));
+        m.rotation.y = Math.atan2(way.x, way.z);
+        if (u.action) u.action.paused = false;
+        u.mixer?.update(0.01);
+        waiting++;
+      } else m.rotation.y = i < 8 ? Math.PI / 2 : -Math.PI / 2;
+      m.position.copy(at);
+    });
+    const cp = cam.position.clone(), cq = cam.quaternion.clone();
+    const t = THREE.MathUtils.smoothstep(intro.f, 170, 330);
+    cam.position.lerpVectors(V(9, 5.5, -halfD + 17), V(0, 30, 58), t);
+    cam.lookAt(V(0, 2, -halfD).lerp(V(0, 0, 0), t));
+    prev(sc, cam);
+    cam.position.copy(cp);
+    cam.quaternion.copy(cq);
+    if (!waiting && intro.f > 330) finish();
+  };
+})();
   </script>
 </body>
 </html>

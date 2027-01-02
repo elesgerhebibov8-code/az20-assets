@@ -4684,6 +4684,151 @@ setInterval(() => {
     player.rotation.y = py;
   };
 })();
+  (() => {
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
+  const near = (p, team) => Math.min(...team.slice(1).map(m => m.position.distanceTo(p)));
+
+  const oPass = passTo;
+  passTo = (side, from, ...r) => {
+    const old = shotTarget;
+    oPass(side, from, ...r);
+    if (side !== 'away' || from === 0 || shotTarget === old || shotTarget?.kind !== 'pass') return;
+    const me = awayTeam[from].position;
+    const score = i => {
+      const p = awayTeam[i].position, d = p.distanceTo(me);
+      return Math.min(near(p, homeTeam), 14) * 2 + (me.x - p.x) * 0.5 - Math.abs(d - 20) * 0.4;
+    };
+    const best = awayTeam.map((m, i) => i).filter(i => i && i !== from).sort((a, b) => score(b) - score(a))[0];
+    const way = awayTeam[best].position.clone().sub(ball.position).setY(0);
+    const speed = THREE.MathUtils.clamp(0.55 + way.length() * 0.022, 0.9, 1.8);
+    way.normalize();
+    shotTarget.idx = best;
+    ballVel.x = way.x * speed;
+    ballVel.z = way.z * speed;
+  };
+
+  const keepers = [homeTeam[0], awayTeam[0]].map((m, n) => {
+    const k = { m, side: n ? -1 : 1, name: n ? 'away' : 'home', f: 0, d: 0, h: 0, ready: 0 };
+    let dive = 0;
+    Object.defineProperty(m.userData, 'dive', { get: () => 0, set: v => { if (Math.abs(v) > 0.05) dive = v; } });
+    Object.defineProperty(m.userData, 'jumpY', { get: () => 0, set: v => {
+      if (v > 0.5) { k.f = 1; k.d = Math.abs(dive) > 0.3 ? Math.sign(dive) : 0; k.h = v; dive = 0; }
+    } });
+    return k;
+  });
+
+  let lastShot = null;
+  const prev = renderer.render;
+  renderer.render = (sc, cam) => {
+    const live = playing && !goalLock && !goalPending && !penaltyMode && !kickoffTimer && !setPieceLock;
+    if (live && owner.side === 'away' && owner.idx && !shotTarget) {
+      const p = awayTeam[owner.idx].position;
+      if (p.x < -GOAL_X + 32 && Math.abs(p.z) < 22) { aiCooldown = Math.max(aiCooldown, 136); aiPassCooldown = 0; }
+      else if (near(p, homeTeam) < 5) aiPassCooldown = Math.max(aiPassCooldown, 55);
+    }
+    if (shotTarget && shotTarget !== lastShot && shotTarget.kind === 'shot' && shotTarget.side === 'away') {
+      const corner = (homeTeam[0].position.z > 0 ? -1 : 1) * (3.5 + Math.random() * 2);
+      const way = V(-GOAL_X - ball.position.x, 0, corner - ball.position.z).normalize();
+      ballVel.x = way.x * 1.9;
+      ballVel.z = way.z * 1.9;
+    }
+    lastShot = shotTarget;
+    if (live && owner.side === 'home') {
+      awayTeam.slice(1).sort((a, b) => a.position.distanceTo(ball.position) - b.position.distanceTo(ball.position))
+        .slice(0, 2).forEach((m, i) => {
+          const goal = i ? ball.position.clone().lerp(V(GOAL_X, 0, 0), 0.18) : ball.position;
+          const way = goal.clone().sub(m.position).setY(0);
+          if (way.length() > 1.5) m.position.addScaledVector(way.normalize(), 0.13);
+        });
+    }
+
+    const undo = [];
+    keepers.forEach(k => {
+      const m = k.m, h = m.userData.glbHolder, g = h?.children[0];
+      if (!g) return;
+      const bone = n => { let f; h.traverse(o => { if (o.isBone && o.name.endsWith(n)) f = o; }); return f; };
+      const keep = b => { const old = b.quaternion.clone(); undo.push(() => b.quaternion.copy(old)); };
+      const setWorld = (b, turn) => {
+        m.updateWorldMatrix(true, true);
+        const world = turn.multiply(b.getWorldQuaternion(Q()));
+        b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(world));
+      };
+      const bend = (n, a) => {
+        const b = bone(n);
+        if (!b || !a) return;
+        keep(b);
+        setWorld(b, Q().setFromAxisAngle(V(Math.cos(m.rotation.y), 0, -Math.sin(m.rotation.y)), a));
+      };
+      const reach = (s, dir, amount) => {
+        const chain = [bone(s + 'Arm'), bone(s + 'ForeArm'), bone(s + 'Hand')];
+        if (chain.some(b => !b) || !amount) return;
+        [0, 1].forEach(i => {
+          keep(chain[i]);
+          m.updateWorldMatrix(true, true);
+          const cur = chain[i + 1].getWorldPosition(V()).sub(chain[i].getWorldPosition(V())).normalize();
+          setWorld(chain[i], Q().slerp(Q().setFromUnitVectors(cur, dir), amount));
+        });
+      };
+
+      const front = V(Math.sin(m.rotation.y), 0, Math.cos(m.rotation.y));
+      const threat = ball.position.x * k.side < -GOAL_X + 34 && owner.side !== k.name;
+      k.ready += ((threat && !k.f ? 1 : 0) - k.ready) * 0.12;
+      let crouch = k.ready, angle = 0, lift = 0, slide = 0, arms = 0, legs = 0;
+      if (k.f) {
+        const f = k.f++;
+        const air = THREE.MathUtils.clamp((f - 6) / 24, 0, 1), up = THREE.MathUtils.clamp((f - 52) / 28, 0, 1);
+        const ease = t => t * t * (3 - 2 * t);
+        crouch = f < 8 ? f / 8 : up > 0 ? Math.sin(up * Math.PI) : 0;
+        arms = Math.min(1, f / 12) * (1 - up);
+        if (k.d) {
+          angle = 1.45 * ease(air) * (1 - ease(up));
+          slide = 3.2 * ease(air) * (1 - ease(up));
+          lift = Math.sin(air * Math.PI) * (k.h > 2 ? 2 : 0.9);
+          legs = ease(air) * (1 - up);
+        } else if (k.h > 2) lift = Math.sin(air * Math.PI) * 1.9;
+        else crouch = Math.sin(Math.min(1, f / 60) * Math.PI) * 1.6;
+        if (f > 80) k.f = 0;
+      }
+
+      const pos = m.position.clone(), rot = g.rotation.clone(), at = g.position.clone();
+      undo.push(() => { m.position.copy(pos); g.rotation.copy(rot); g.position.copy(at); });
+      const theta = angle * k.d * k.side, mid = 1.6 / h.scale.y;
+      g.rotation.set(0, Math.PI, -theta);
+      g.position.x = mid * Math.sin(theta);
+      g.position.y = mid * (1 - Math.cos(theta)) - crouch * 0.35 / h.scale.y;
+      m.position.y = lift;
+      m.position.z += slide * k.d;
+
+      bend('LeftUpLeg', -0.6 * crouch - 0.25 * legs);
+      bend('LeftLeg', 1.1 * crouch + 0.3 * legs);
+      bend('RightUpLeg', -0.6 * crouch - 0.7 * legs);
+      bend('RightLeg', 1.1 * crouch + 1.3 * legs);
+      bend('Spine', 0.25 * crouch);
+      const body = V(0, Math.cos(angle), Math.sin(angle) * k.d);
+      ['Left', 'Right'].forEach((s, i) => {
+        if (arms) {
+          const dir = k.d || k.h > 2 ? body.clone().addScaledVector(front, 0.25) : front.clone().setY(-0.3);
+          reach(s, dir.normalize(), arms);
+        } else if (k.ready > 0.05) {
+          const side = V(Math.cos(m.rotation.y), 0, -Math.sin(m.rotation.y)).multiplyScalar(i ? -0.8 : 0.8);
+          reach(s, front.clone().add(side).setY(-0.35).normalize(), k.ready);
+        }
+      });
+
+      if (k.f > 10 && owner.side === k.name && owner.idx === 0) {
+        const hands = [bone('LeftHand'), bone('RightHand')];
+        if (hands.every(b => b)) {
+          const bp = ball.position.clone();
+          m.updateWorldMatrix(true, true);
+          ball.position.copy(hands[0].getWorldPosition(V()).add(hands[1].getWorldPosition(V())).multiplyScalar(0.5));
+          undo.push(() => ball.position.copy(bp));
+        }
+      }
+    });
+    prev(sc, cam);
+    undo.reverse().forEach(fn => fn());
+  };
+})();
   </script>
 </body>
 </html>

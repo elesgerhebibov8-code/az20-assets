@@ -383,7 +383,7 @@
     const goalGlow = new THREE.PointLight(0x38bdf8, 0, 72);
     goalGlow.position.set(0, 16, 0); scene.add(goalGlow);
 
-    const pitchW = 172, pitchD = 104, GOAL_X = pitchW / 2 - 6;
+    const pitchW = 196, pitchD = 118, GOAL_X = pitchW / 2 - 6;
     const GOAL_HALF_Z = 7.0, GOAL_H = 5.6, GOAL_DEPTH = 5.4;
     const apron = new THREE.Mesh(new THREE.BoxGeometry(pitchW + 52, 0.35, pitchD + 52), new THREE.MeshStandardMaterial({ color: 0x0c3d2d, roughness: 0.78 }));
     apron.position.y = -0.35; scene.add(apron);
@@ -4574,6 +4574,13 @@ setInterval(() => {
     if (b) b.onclick = showRival;
   }).observe(plan, { childList: true, subtree: true });
 })();
+  scene.children.forEach(o => {
+  if (o.type !== 'Group' || !o.children.some(c => c.isInstancedMesh)) return;
+  const p = o.position;
+  if (Math.abs(p.x) > 80) p.x += Math.sign(p.x) * 12;
+  else if (p.z < -50) p.z -= 7;
+  else if (p.z > 90) p.z += 7;
+});
   </script>
 </body>
 </html>
